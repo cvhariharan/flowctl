@@ -326,12 +326,17 @@ func (h *Handler) HandleAuthCallback(c echo.Context) error {
 	}
 
 	var claims struct {
-		Email  string   `json:"email"`
-		Name   string   `json:"name"`
-		Groups []string `json:"groups"`
+		Email         string   `json:"email"`
+		EmailVerified *bool    `json:"email_verified"`
+		Name          string   `json:"name"`
+		Groups        []string `json:"groups"`
 	}
 	if err := idToken.Claims(&claims); err != nil {
 		return wrapError(ErrOperationFailed, "failed to parse claims", err, nil)
+	}
+
+	if claims.Email == "" || (claims.EmailVerified != nil && !*claims.EmailVerified) {
+		return wrapError(ErrForbidden, "email is missing or not verified", nil, nil)
 	}
 
 	user, err := h.co.GetUserByUsernameWithGroups(c.Request().Context(), claims.Email)
@@ -340,6 +345,8 @@ func (h *Handler) HandleAuthCallback(c echo.Context) error {
 		if err != nil {
 			return wrapError(ErrForbidden, err.Error(), err, nil)
 		}
+	} else if user.LoginType != models.OIDCLoginType {
+		return wrapError(ErrForbidden, "invalid authentication method", fmt.Errorf("invalid authentication method for user: %s", user.ID), nil)
 	}
 
 	sess.Set("method", "oidc")
