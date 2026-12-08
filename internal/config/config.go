@@ -176,6 +176,9 @@ type OIDCConfig struct {
 	ClientSecret    string               `koanf:"client_secret" validate:"required"`
 	Label           string               `koanf:"label"`
 	AutoCreateUsers OIDCAutoCreateConfig `koanf:"auto_create_users"`
+	// AllowUnverifiedEmail accepts ID tokens whose email_verified claim is false. Only for providers
+	// that do not verify email addresses themselves but are trusted to assert them (e.g. LDAP-backed).
+	AllowUnverifiedEmail bool `koanf:"allow_unverified_email"`
 }
 
 type MessengersConfig struct {

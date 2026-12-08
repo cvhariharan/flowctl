@@ -31,6 +31,8 @@ type OIDCAuthConfig struct {
 	verifier           *oidc.IDTokenVerifier
 	oauth2Config       *oauth2.Config
 	endSessionEndpoint string
+	// allowUnverifiedEmail accepts ID tokens with email_verified=false for this provider.
+	allowUnverifiedEmail bool
 }
 
 type Handler struct {
@@ -70,7 +72,7 @@ func NewHandler(logger *slog.Logger, db *sql.DB, co *core.Core, cfg config.Confi
 		EnableAutoCreate: false,
 		Cookie: simplesessions.CookieOptions{
 			IsHTTPOnly: true,
-			SameSite: http.SameSiteLaxMode,
+			SameSite:   http.SameSiteLaxMode,
 			MaxAge:     SessionTimeout,
 		},
 	})

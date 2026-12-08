@@ -150,10 +150,11 @@ func (h *Handler) initOIDC() error {
 		}
 
 		h.authconfig[oauthConfig.Name] = OIDCAuthConfig{
-			provider:           provider,
-			verifier:           verifier,
-			oauth2Config:       oauth2Config,
-			endSessionEndpoint: endSessionEndpoint,
+			provider:             provider,
+			verifier:             verifier,
+			oauth2Config:         oauth2Config,
+			endSessionEndpoint:   endSessionEndpoint,
+			allowUnverifiedEmail: oauthConfig.AllowUnverifiedEmail,
 		}
 
 	}
@@ -335,7 +336,7 @@ func (h *Handler) HandleAuthCallback(c echo.Context) error {
 		return wrapError(ErrOperationFailed, "failed to parse claims", err, nil)
 	}
 
-	if claims.Email == "" || (claims.EmailVerified != nil && !*claims.EmailVerified) {
+	if claims.Email == "" || (claims.EmailVerified != nil && !*claims.EmailVerified && !authConfig.allowUnverifiedEmail) {
 		return wrapError(ErrForbidden, "email is missing or not verified", nil, nil)
 	}
 
