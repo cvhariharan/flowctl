@@ -14,23 +14,30 @@ import (
 )
 
 const createAPIToken = `-- name: CreateAPIToken :one
-INSERT INTO api_tokens (user_id, label, token_hash)
+INSERT INTO api_tokens (user_id, label, token_hash, access)
 VALUES (
     (SELECT id FROM users WHERE users.uuid = $1),
     $2,
-    $3
+    $3,
+    $4
 )
-RETURNING id, uuid, user_id, label, token_hash, last_used_at, created_at, updated_at
+RETURNING id, uuid, user_id, label, token_hash, last_used_at, created_at, updated_at, access
 `
 
 type CreateAPITokenParams struct {
-	UserUuid  uuid.UUID `db:"user_uuid" json:"user_uuid"`
-	Label     string    `db:"label" json:"label"`
-	TokenHash string    `db:"token_hash" json:"token_hash"`
+	UserUuid  uuid.UUID      `db:"user_uuid" json:"user_uuid"`
+	Label     string         `db:"label" json:"label"`
+	TokenHash string         `db:"token_hash" json:"token_hash"`
+	Access    ApiTokenAccess `db:"access" json:"access"`
 }
 
 func (q *Queries) CreateAPIToken(ctx context.Context, arg CreateAPITokenParams) (ApiToken, error) {
-	row := q.db.QueryRowContext(ctx, createAPIToken, arg.UserUuid, arg.Label, arg.TokenHash)
+	row := q.db.QueryRowContext(ctx, createAPIToken,
+		arg.UserUuid,
+		arg.Label,
+		arg.TokenHash,
+		arg.Access,
+	)
 	var i ApiToken
 	err := row.Scan(
 		&i.ID,
@@ -41,6 +48,7 @@ func (q *Queries) CreateAPIToken(ctx context.Context, arg CreateAPITokenParams) 
 		&i.LastUsedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Access,
 	)
 	return i, err
 }
@@ -62,7 +70,7 @@ func (q *Queries) DeleteAPIToken(ctx context.Context, arg DeleteAPITokenParams) 
 }
 
 const getAPITokenByHash = `-- name: GetAPITokenByHash :one
-SELECT t.id, t.uuid, t.user_id, t.label, t.token_hash, t.last_used_at, t.created_at, t.updated_at,
+SELECT t.id, t.uuid, t.user_id, t.label, t.token_hash, t.access, t.last_used_at, t.created_at, t.updated_at,
        u.uuid AS user_uuid
 FROM api_tokens t
 JOIN users u ON u.id = t.user_id
@@ -70,15 +78,16 @@ WHERE t.token_hash = $1
 `
 
 type GetAPITokenByHashRow struct {
-	ID         int32        `db:"id" json:"id"`
-	Uuid       uuid.UUID    `db:"uuid" json:"uuid"`
-	UserID     int32        `db:"user_id" json:"user_id"`
-	Label      string       `db:"label" json:"label"`
-	TokenHash  string       `db:"token_hash" json:"token_hash"`
-	LastUsedAt sql.NullTime `db:"last_used_at" json:"last_used_at"`
-	CreatedAt  time.Time    `db:"created_at" json:"created_at"`
-	UpdatedAt  time.Time    `db:"updated_at" json:"updated_at"`
-	UserUuid   uuid.UUID    `db:"user_uuid" json:"user_uuid"`
+	ID         int32          `db:"id" json:"id"`
+	Uuid       uuid.UUID      `db:"uuid" json:"uuid"`
+	UserID     int32          `db:"user_id" json:"user_id"`
+	Label      string         `db:"label" json:"label"`
+	TokenHash  string         `db:"token_hash" json:"token_hash"`
+	Access     ApiTokenAccess `db:"access" json:"access"`
+	LastUsedAt sql.NullTime   `db:"last_used_at" json:"last_used_at"`
+	CreatedAt  time.Time      `db:"created_at" json:"created_at"`
+	UpdatedAt  time.Time      `db:"updated_at" json:"updated_at"`
+	UserUuid   uuid.UUID      `db:"user_uuid" json:"user_uuid"`
 }
 
 func (q *Queries) GetAPITokenByHash(ctx context.Context, tokenHash string) (GetAPITokenByHashRow, error) {
@@ -90,6 +99,7 @@ func (q *Queries) GetAPITokenByHash(ctx context.Context, tokenHash string) (GetA
 		&i.UserID,
 		&i.Label,
 		&i.TokenHash,
+		&i.Access,
 		&i.LastUsedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -99,7 +109,7 @@ func (q *Queries) GetAPITokenByHash(ctx context.Context, tokenHash string) (GetA
 }
 
 const listAPITokensByUser = `-- name: ListAPITokensByUser :many
-SELECT id, uuid, user_id, label, token_hash, last_used_at, created_at, updated_at FROM api_tokens
+SELECT id, uuid, user_id, label, token_hash, last_used_at, created_at, updated_at, access FROM api_tokens
 WHERE user_id = (SELECT id FROM users WHERE users.uuid = $1)
 ORDER BY created_at DESC
 `
@@ -122,6 +132,7 @@ func (q *Queries) ListAPITokensByUser(ctx context.Context, userUuid uuid.UUID) (
 			&i.LastUsedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Access,
 		); err != nil {
 			return nil, err
 		}

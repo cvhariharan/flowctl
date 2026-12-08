@@ -521,12 +521,13 @@ func (h *Handler) HandleCheckPermissions(c echo.Context) error {
 		return wrapError(ErrValidationFailed, "invalid request body", err, nil)
 	}
 
+	readOnly := isReadOnlyToken(c)
 	results := make(map[string]bool, len(req.Permissions))
 	for _, p := range req.Permissions {
 		resource := models.Resource(p.Resource)
 		action := models.RBACAction(p.Action)
 
-		if !models.ValidResource(resource) || !models.ValidRBACAction(action) {
+		if !models.ValidResource(resource) || !models.ValidRBACAction(action) || (readOnly && !action.IsReadOnly()) {
 			key := p.Domain + ":" + p.Resource + ":" + p.Action
 			results[key] = false
 			continue

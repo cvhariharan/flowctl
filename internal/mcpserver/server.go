@@ -24,6 +24,7 @@ type callerKey struct{}
 type caller struct {
 	userID     string
 	remoteAddr string
+	readOnly   bool
 }
 
 type server struct {
@@ -31,11 +32,17 @@ type server struct {
 	rootURL string
 	logger  *slog.Logger
 	mcp     *mcp.Server
+	readMCP *mcp.Server
 }
 
 func NewHandler(h http.Handler, o Options) echo.HandlerFunc {
 	s := newServer(h, o)
-	sh := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s.mcp }, &mcp.StreamableHTTPOptions{
+	sh := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
+		if cl, _ := r.Context().Value(callerKey{}).(caller); cl.readOnly {
+			return s.readMCP
+		}
+		return s.mcp
+	}, &mcp.StreamableHTTPOptions{
 		Stateless:                  true,
 		JSONResponse:               true,
 		Logger:                     o.Logger,
@@ -45,8 +52,13 @@ func NewHandler(h http.Handler, o Options) echo.HandlerFunc {
 
 	return func(c echo.Context) error {
 		user, _ := c.Get("user").(models.UserInfo)
+		access, _ := c.Get("token_access").(models.APITokenAccess)
 		r := c.Request()
-		ctx := context.WithValue(r.Context(), callerKey{}, caller{userID: user.ID, remoteAddr: r.RemoteAddr})
+		ctx := context.WithValue(r.Context(), callerKey{}, caller{
+			userID:     user.ID,
+			remoteAddr: r.RemoteAddr,
+			readOnly:   access != models.APITokenAccessReadWrite,
+		})
 		sh.ServeHTTP(c.Response(), r.WithContext(ctx))
 		return nil
 	}
@@ -58,6 +70,7 @@ func newServer(h http.Handler, o Options) *server {
 		rootURL: strings.TrimSuffix(o.RootURL, "/"),
 		logger:  o.Logger,
 		mcp:     mcp.NewServer(&mcp.Implementation{Name: "flowctl", Version: o.Version}, nil),
+		readMCP: mcp.NewServer(&mcp.Implementation{Name: "flowctl", Version: o.Version}, nil),
 	}
 	s.registerRunTools()
 	s.registerAuthorTools()
@@ -69,7 +82,7 @@ func newServer(h http.Handler, o Options) *server {
 type toolFunc[In any] func(ctx context.Context, a *api, in In) (any, error)
 
 func addTool[In any](s *server, t *mcp.Tool, fn toolFunc[In]) {
-	mcp.AddTool(s.mcp, t, func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
+	h := func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
 		cl, _ := ctx.Value(callerKey{}).(caller)
 		a := &api{d: s.d, remoteAddr: cl.remoteAddr}
 		if req.Extra != nil {
@@ -79,7 +92,11 @@ func addTool[In any](s *server, t *mcp.Tool, fn toolFunc[In]) {
 		out, err := fn(ctx, a, in)
 		s.logger.Info("mcp tool call", "tool", t.Name, "user", cl.userID, "status", a.status)
 		return nil, out, err
-	})
+	}
+	mcp.AddTool(s.mcp, t, h)
+	if t.Annotations != nil && t.Annotations.ReadOnlyHint {
+		mcp.AddTool(s.readMCP, t, h)
+	}
 }
 
 func (s *server) executionURL(namespace, flowID, execID string) string {

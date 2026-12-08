@@ -24,6 +24,24 @@ const (
 	ExecutorBearerAuthScopes executorBearerAuthContextKey = "executorBearerAuth.Scopes"
 )
 
+// Defines values for APITokenAccess.
+const (
+	ReadOnly  APITokenAccess = "read_only"
+	ReadWrite APITokenAccess = "read_write"
+)
+
+// Valid indicates whether the value is a known member of the APITokenAccess enum.
+func (e APITokenAccess) Valid() bool {
+	switch e {
+	case ReadOnly:
+		return true
+	case ReadWrite:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ActionStateStatus.
 const (
 	ActionStateStatusBlocked   ActionStateStatus = "blocked"
@@ -372,6 +390,45 @@ func (e FlowUpdateReqExecutionMode) Valid() bool {
 	}
 }
 
+// Defines values for FlowVersionDiffLineOp.
+const (
+	Delete FlowVersionDiffLineOp = "delete"
+	Equal  FlowVersionDiffLineOp = "equal"
+	Insert FlowVersionDiffLineOp = "insert"
+)
+
+// Valid indicates whether the value is a known member of the FlowVersionDiffLineOp enum.
+func (e FlowVersionDiffLineOp) Valid() bool {
+	switch e {
+	case Delete:
+		return true
+	case Equal:
+		return true
+	case Insert:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FlowVersionRespFormat.
+const (
+	Huml FlowVersionRespFormat = "huml"
+	Yaml FlowVersionRespFormat = "yaml"
+)
+
+// Valid indicates whether the value is a known member of the FlowVersionRespFormat enum.
+func (e FlowVersionRespFormat) Valid() bool {
+	switch e {
+	case Huml:
+		return true
+	case Yaml:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NamespaceMemberReqSubjectType.
 const (
 	NamespaceMemberReqSubjectTypeGroup NamespaceMemberReqSubjectType = "group"
@@ -650,17 +707,30 @@ func (e DecideApprovalJSONBodyAction) Valid() bool {
 
 // APIToken defines model for APIToken.
 type APIToken struct {
+	// Access `read_only` tokens can only make `GET` requests (plus
+	// `POST /api/v1/permissions/check`); any other request gets `403`.
+	// Both levels are further limited by the owner's RBAC permissions.
+	Access     APITokenAccess     `json:"access"`
 	CreatedAt  time.Time          `json:"created_at"`
 	Label      string             `json:"label"`
 	LastUsedAt *time.Time         `json:"last_used_at,omitempty"`
 	UUID       openapi_types.UUID `json:"uuid"`
 }
 
+// APITokenAccess `read_only` tokens can only make `GET` requests (plus
+// `POST /api/v1/permissions/check`); any other request gets `403`.
+// Both levels are further limited by the owner's RBAC permissions.
+type APITokenAccess string
+
 // APITokenCreated defines model for APITokenCreated.
 type APITokenCreated struct {
-	CreatedAt  time.Time  `json:"created_at"`
-	Label      string     `json:"label"`
-	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+	// Access `read_only` tokens can only make `GET` requests (plus
+	// `POST /api/v1/permissions/check`); any other request gets `403`.
+	// Both levels are further limited by the owner's RBAC permissions.
+	Access     APITokenAccess `json:"access"`
+	CreatedAt  time.Time      `json:"created_at"`
+	Label      string         `json:"label"`
+	LastUsedAt *time.Time     `json:"last_used_at,omitempty"`
 
 	// Token Raw `fctl_pat_*` token. Shown only on creation.
 	Token string             `json:"token"`
@@ -706,7 +776,10 @@ type ApprovalDetailsResp struct {
 	ExecID     *openapi_types.UUID `json:"exec_id,omitempty"`
 	FlowID     *string             `json:"flow_id,omitempty"`
 	FlowName   *string             `json:"flow_name,omitempty"`
-	ID         *openapi_types.UUID `json:"id,omitempty"`
+
+	// FlowVersion Version pinned to the execution; omitted for legacy executions.
+	FlowVersion *int                `json:"flow_version,omitempty"`
+	ID          *openapi_types.UUID `json:"id,omitempty"`
 
 	// Inputs Original trigger inputs (JSON).
 	Inputs      interface{}                `json:"inputs,omitempty"`
@@ -798,13 +871,19 @@ type ExecutionSummary struct {
 	ActionRetries *map[string]int `json:"action_retries,omitempty"`
 
 	// ActionStates Per-action state, keyed by action ID. Absent for executions that never started.
-	ActionStates    *map[string]ActionState `json:"action_states,omitempty"`
-	CompletedAt     *time.Time              `json:"completed_at,omitempty"`
-	CreatedAt       *time.Time              `json:"created_at,omitempty"`
-	CurrentActionID *string                 `json:"current_action_id,omitempty"`
-	FlowID          *string                 `json:"flow_id,omitempty"`
-	FlowName        *string                 `json:"flow_name,omitempty"`
-	ID              *openapi_types.UUID     `json:"id,omitempty"`
+	ActionStates *map[string]ActionState `json:"action_states,omitempty"`
+
+	// ActiveVersion Currently active version of the flow, which may differ from flow_version.
+	ActiveVersion   *int       `json:"active_version,omitempty"`
+	CompletedAt     *time.Time `json:"completed_at,omitempty"`
+	CreatedAt       *time.Time `json:"created_at,omitempty"`
+	CurrentActionID *string    `json:"current_action_id,omitempty"`
+	FlowID          *string    `json:"flow_id,omitempty"`
+	FlowName        *string    `json:"flow_name,omitempty"`
+
+	// FlowVersion Version pinned to this execution; omitted for legacy executions.
+	FlowVersion *int                `json:"flow_version,omitempty"`
+	ID          *openapi_types.UUID `json:"id,omitempty"`
 
 	// Input Original trigger inputs.
 	Input interface{} `json:"input,omitempty"`
@@ -914,14 +993,18 @@ type FlowGroupsResponse struct {
 
 // FlowInput defines model for FlowInput.
 type FlowInput struct {
-	Default     *string        `json:"default,omitempty"`
-	Description *string        `json:"description,omitempty"`
-	Label       *string        `json:"label,omitempty"`
-	MaxFileSize *int64         `json:"max_file_size,omitempty"`
-	Name        *string        `json:"name,omitempty"`
-	Options     *[]string      `json:"options,omitempty"`
-	Required    *bool          `json:"required,omitempty"`
-	Type        *FlowInputType `json:"type,omitempty"`
+	// Default Resolved default value; expression defaults are evaluated when inputs are requested.
+	Default *string `json:"default,omitempty"`
+
+	// DefaultDynamic Present and true when the saved default is an expression template.
+	DefaultDynamic *bool          `json:"default_dynamic,omitempty"`
+	Description    *string        `json:"description,omitempty"`
+	Label          *string        `json:"label,omitempty"`
+	MaxFileSize    *int64         `json:"max_file_size,omitempty"`
+	Name           *string        `json:"name,omitempty"`
+	Options        *[]string      `json:"options,omitempty"`
+	Required       *bool          `json:"required,omitempty"`
+	Type           *FlowInputType `json:"type,omitempty"`
 }
 
 // FlowInputType defines model for FlowInput.Type.
@@ -929,6 +1012,9 @@ type FlowInputType string
 
 // FlowInputReq defines model for FlowInputReq.
 type FlowInputReq struct {
+	// Default Literal default or expr template using {{ ... }}. Templates may include literal
+	// text and have no access to inputs, secrets, outputs, or meta. File inputs cannot
+	// have defaults. Expression templates are limited to 512 bytes of source.
 	Default       *string   `json:"default,omitempty"`
 	Description   *string   `json:"description,omitempty"`
 	Label         *string   `json:"label,omitempty"`
@@ -993,6 +1079,9 @@ type FlowMeta struct {
 	Prefix          *string                `json:"prefix,omitempty"`
 	Schedules       *[]Schedule            `json:"schedules,omitempty"`
 	UserSchedulable *bool                  `json:"user_schedulable,omitempty"`
+
+	// Version Active flow version, assigned by the server.
+	Version *int `json:"version,omitempty"`
 }
 
 // FlowMetaExecutionMode How actions are scheduled. Defaults to sequential when absent.
@@ -1052,6 +1141,61 @@ type FlowUpdateReq struct {
 
 // FlowUpdateReqExecutionMode defines model for FlowUpdateReq.ExecutionMode.
 type FlowUpdateReqExecutionMode string
+
+// FlowVersionActivateResp defines model for FlowVersionActivateResp.
+type FlowVersionActivateResp struct {
+	// ID Flow slug.
+	ID      string `json:"id"`
+	Version int    `json:"version"`
+}
+
+// FlowVersionDiff defines model for FlowVersionDiff.
+type FlowVersionDiff struct {
+	From  int                   `json:"from"`
+	Lines []FlowVersionDiffLine `json:"lines"`
+	To    int                   `json:"to"`
+}
+
+// FlowVersionDiffLine defines model for FlowVersionDiffLine.
+type FlowVersionDiffLine struct {
+	// New Line number in the new source; omitted for deleted lines.
+	New *int `json:"new,omitempty"`
+
+	// Old Line number in the old source; omitted for inserted lines.
+	Old  *int                  `json:"old,omitempty"`
+	Op   FlowVersionDiffLineOp `json:"op"`
+	Text string                `json:"text"`
+}
+
+// FlowVersionDiffLineOp defines model for FlowVersionDiffLine.Op.
+type FlowVersionDiffLineOp string
+
+// FlowVersionListItem defines model for FlowVersionListItem.
+type FlowVersionListItem struct {
+	Active    bool      `json:"active"`
+	Checksum  string    `json:"checksum"`
+	CreatedAt time.Time `json:"created_at"`
+	Version   int       `json:"version"`
+}
+
+// FlowVersionResp defines model for FlowVersionResp.
+type FlowVersionResp struct {
+	Active    bool                  `json:"active"`
+	CreatedAt time.Time             `json:"created_at"`
+	Format    FlowVersionRespFormat `json:"format"`
+	Source    string                `json:"source"`
+	Version   int                   `json:"version"`
+}
+
+// FlowVersionRespFormat defines model for FlowVersionResp.Format.
+type FlowVersionRespFormat string
+
+// FlowVersionsResp defines model for FlowVersionsResp.
+type FlowVersionsResp struct {
+	PageCount  int64                 `json:"page_count"`
+	TotalCount int64                 `json:"total_count"`
+	Versions   []FlowVersionListItem `json:"versions"`
+}
 
 // FlowsPaginateResponse defines model for FlowsPaginateResponse.
 type FlowsPaginateResponse struct {
@@ -1190,15 +1334,34 @@ type NodeAuth struct {
 // NodeAuthMethod defines model for NodeAuth.Method.
 type NodeAuthMethod string
 
+// NodeImportError defines model for NodeImportError.
+type NodeImportError struct {
+	Error string `json:"error"`
+
+	// Name Node name when available.
+	Name *string `json:"name,omitempty"`
+
+	// Row Source line number in the CSV file.
+	Row int `json:"row"`
+}
+
+// NodeImportResp defines model for NodeImportResp.
+type NodeImportResp struct {
+	Errors   []NodeImportError `json:"errors"`
+	Imported int               `json:"imported"`
+}
+
 // NodeReq defines model for NodeReq.
 type NodeReq struct {
 	Auth           NodeAuth              `json:"auth"`
 	ConnectionType NodeReqConnectionType `json:"connection_type"`
 	Hostname       string                `json:"hostname"`
-	Name           string                `json:"name"`
-	Port           int                   `json:"port"`
-	Tags           *[]string             `json:"tags,omitempty"`
-	Username       string                `json:"username"`
+
+	// Name Unique within the namespace. The names local, uploads, and global are reserved.
+	Name     string    `json:"name"`
+	Port     int       `json:"port"`
+	Tags     *[]string `json:"tags,omitempty"`
+	Username string    `json:"username"`
 }
 
 // NodeReqConnectionType defines model for NodeReq.ConnectionType.
@@ -1371,6 +1534,9 @@ type CountPerPage = int
 // Filter defines model for Filter.
 type Filter = string
 
+// FlowVersionPath defines model for FlowVersionPath.
+type FlowVersionPath = int
+
 // NamespacePath defines model for NamespacePath.
 type NamespacePath = string
 
@@ -1436,7 +1602,11 @@ type ListUsersParams struct {
 
 // CreateAPITokenJSONBody defines parameters for CreateAPIToken.
 type CreateAPITokenJSONBody struct {
-	Label string `json:"label"`
+	// Access `read_only` tokens can only make `GET` requests (plus
+	// `POST /api/v1/permissions/check`); any other request gets `403`.
+	// Both levels are further limited by the owner's RBAC permissions.
+	Access *APITokenAccess `json:"access,omitempty"`
+	Label  string          `json:"label"`
 }
 
 // ListApprovalsParams defines parameters for ListApprovals.
@@ -1520,6 +1690,23 @@ type ListSchedulesParams struct {
 	CountPerPage *CountPerPage `form:"count_per_page,omitempty" json:"count_per_page,omitempty"`
 }
 
+// ListFlowVersionsParams defines parameters for ListFlowVersions.
+type ListFlowVersionsParams struct {
+	// Page 1-based page number; `0` means the first page.
+	Page *Page `form:"page,omitempty" json:"page,omitempty"`
+
+	// Count Items per page; 0 uses the default. This endpoint uses count, not count_per_page.
+	Count *int `form:"count,omitempty" json:"count,omitempty"`
+}
+
+// DiffFlowVersionsParams defines parameters for DiffFlowVersions.
+type DiffFlowVersionsParams struct {
+	From int `form:"from" json:"from"`
+
+	// To Target version; omit or use 0 for the active version.
+	To *int `form:"to,omitempty" json:"to,omitempty"`
+}
+
 // UpdateNamespaceMemberRoleJSONBody defines parameters for UpdateNamespaceMemberRole.
 type UpdateNamespaceMemberRoleJSONBody struct {
 	Role NamespaceRole `json:"role"`
@@ -1539,6 +1726,11 @@ type ListNodesParams struct {
 	Page         *Page         `form:"page,omitempty" json:"page,omitempty"`
 	CountPerPage *CountPerPage `form:"count_per_page,omitempty" json:"count_per_page,omitempty"`
 	Tags         *[]string     `form:"tags,omitempty" json:"tags,omitempty"`
+}
+
+// ImportNodesMultipartBody defines parameters for ImportNodes.
+type ImportNodesMultipartBody struct {
+	File openapi_types.File `json:"file"`
 }
 
 // TriggerFlowJSONBody defines parameters for TriggerFlow.
@@ -1633,6 +1825,9 @@ type GrantMemberFlowGroupAccessJSONRequestBody GrantMemberFlowGroupAccessJSONBod
 
 // CreateNodeJSONRequestBody defines body for CreateNode for application/json ContentType.
 type CreateNodeJSONRequestBody = NodeReq
+
+// ImportNodesMultipartRequestBody defines body for ImportNodes for multipart/form-data ContentType.
+type ImportNodesMultipartRequestBody ImportNodesMultipartBody
 
 // UpdateNodeJSONRequestBody defines body for UpdateNode for application/json ContentType.
 type UpdateNodeJSONRequestBody = NodeReq
@@ -1965,6 +2160,18 @@ type ClientInterface interface {
 
 	UpdateFlowSecret(ctx context.Context, namespace NamespacePath, flowID string, secretID openapi_types.UUID, body UpdateFlowSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListFlowVersions request
+	ListFlowVersions(ctx context.Context, namespace NamespacePath, flowID string, params *ListFlowVersionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DiffFlowVersions request
+	DiffFlowVersions(ctx context.Context, namespace NamespacePath, flowID string, params *DiffFlowVersionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetFlowVersion request
+	GetFlowVersion(ctx context.Context, namespace NamespacePath, flowID string, version FlowVersionPath, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ActivateFlowVersion request
+	ActivateFlowVersion(ctx context.Context, namespace NamespacePath, flowID string, version FlowVersionPath, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// DownloadExecutionLog request
 	DownloadExecutionLog(ctx context.Context, namespace NamespacePath, logID openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -2005,6 +2212,9 @@ type ClientInterface interface {
 	CreateNodeWithBody(ctx context.Context, namespace NamespacePath, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	CreateNode(ctx context.Context, namespace NamespacePath, body CreateNodeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ImportNodesWithBody request with any body
+	ImportNodesWithBody(ctx context.Context, namespace NamespacePath, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetNodeStats request
 	GetNodeStats(ctx context.Context, namespace NamespacePath, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3112,6 +3322,54 @@ func (c *Client) UpdateFlowSecret(ctx context.Context, namespace NamespacePath, 
 	return c.Client.Do(req)
 }
 
+func (c *Client) ListFlowVersions(ctx context.Context, namespace NamespacePath, flowID string, params *ListFlowVersionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListFlowVersionsRequest(c.Server, namespace, flowID, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) DiffFlowVersions(ctx context.Context, namespace NamespacePath, flowID string, params *DiffFlowVersionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDiffFlowVersionsRequest(c.Server, namespace, flowID, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetFlowVersion(ctx context.Context, namespace NamespacePath, flowID string, version FlowVersionPath, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetFlowVersionRequest(c.Server, namespace, flowID, version)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ActivateFlowVersion(ctx context.Context, namespace NamespacePath, flowID string, version FlowVersionPath, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewActivateFlowVersionRequest(c.Server, namespace, flowID, version)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) DownloadExecutionLog(ctx context.Context, namespace NamespacePath, logID openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDownloadExecutionLogRequest(c.Server, namespace, logID)
 	if err != nil {
@@ -3282,6 +3540,18 @@ func (c *Client) CreateNodeWithBody(ctx context.Context, namespace NamespacePath
 
 func (c *Client) CreateNode(ctx context.Context, namespace NamespacePath, body CreateNodeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateNodeRequest(c.Server, namespace, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ImportNodesWithBody(ctx context.Context, namespace NamespacePath, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewImportNodesRequestWithBody(c.Server, namespace, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -6763,6 +7033,258 @@ func NewUpdateFlowSecretRequestWithBody(server string, namespace NamespacePath, 
 	return req, nil
 }
 
+// NewListFlowVersionsRequest generates requests for ListFlowVersions
+func NewListFlowVersionsRequest(server string, namespace NamespacePath, flowID string, params *ListFlowVersionsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "namespace", namespace, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "flowID", flowID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/%s/flows/%s/versions", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Page != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "page", *params.Page, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Count != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "count", *params.Count, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDiffFlowVersionsRequest generates requests for DiffFlowVersions
+func NewDiffFlowVersionsRequest(server string, namespace NamespacePath, flowID string, params *DiffFlowVersionsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "namespace", namespace, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "flowID", flowID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/%s/flows/%s/versions/diff", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "from", params.From, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.To != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "to", *params.To, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetFlowVersionRequest generates requests for GetFlowVersion
+func NewGetFlowVersionRequest(server string, namespace NamespacePath, flowID string, version FlowVersionPath) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "namespace", namespace, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "flowID", flowID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "version", version, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/%s/flows/%s/versions/%s", pathParam0, pathParam1, pathParam2)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewActivateFlowVersionRequest generates requests for ActivateFlowVersion
+func NewActivateFlowVersionRequest(server string, namespace NamespacePath, flowID string, version FlowVersionPath) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "namespace", namespace, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "flowID", flowID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "version", version, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/%s/flows/%s/versions/%s/activate", pathParam0, pathParam1, pathParam2)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewDownloadExecutionLogRequest generates requests for DownloadExecutionLog
 func NewDownloadExecutionLogRequest(server string, namespace NamespacePath, logID openapi_types.UUID) (*http.Request, error) {
 	var err error
@@ -7289,6 +7811,42 @@ func NewCreateNodeRequestWithBody(server string, namespace NamespacePath, conten
 	}
 
 	operationPath := fmt.Sprintf("/api/v1/%s/nodes", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewImportNodesRequestWithBody generates requests for ImportNodes with any type of body
+func NewImportNodesRequestWithBody(server string, namespace NamespacePath, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "namespace", namespace, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/%s/nodes/import", pathParam0)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -8310,6 +8868,18 @@ type ClientWithResponsesInterface interface {
 
 	UpdateFlowSecretWithResponse(ctx context.Context, namespace NamespacePath, flowID string, secretID openapi_types.UUID, body UpdateFlowSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateFlowSecretResponse, error)
 
+	// ListFlowVersionsWithResponse request
+	ListFlowVersionsWithResponse(ctx context.Context, namespace NamespacePath, flowID string, params *ListFlowVersionsParams, reqEditors ...RequestEditorFn) (*ListFlowVersionsResponse, error)
+
+	// DiffFlowVersionsWithResponse request
+	DiffFlowVersionsWithResponse(ctx context.Context, namespace NamespacePath, flowID string, params *DiffFlowVersionsParams, reqEditors ...RequestEditorFn) (*DiffFlowVersionsResponse, error)
+
+	// GetFlowVersionWithResponse request
+	GetFlowVersionWithResponse(ctx context.Context, namespace NamespacePath, flowID string, version FlowVersionPath, reqEditors ...RequestEditorFn) (*GetFlowVersionResponse, error)
+
+	// ActivateFlowVersionWithResponse request
+	ActivateFlowVersionWithResponse(ctx context.Context, namespace NamespacePath, flowID string, version FlowVersionPath, reqEditors ...RequestEditorFn) (*ActivateFlowVersionResponse, error)
+
 	// DownloadExecutionLogWithResponse request
 	DownloadExecutionLogWithResponse(ctx context.Context, namespace NamespacePath, logID openapi_types.UUID, reqEditors ...RequestEditorFn) (*DownloadExecutionLogResponse, error)
 
@@ -8350,6 +8920,9 @@ type ClientWithResponsesInterface interface {
 	CreateNodeWithBodyWithResponse(ctx context.Context, namespace NamespacePath, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateNodeResponse, error)
 
 	CreateNodeWithResponse(ctx context.Context, namespace NamespacePath, body CreateNodeJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateNodeResponse, error)
+
+	// ImportNodesWithBodyWithResponse request with any body
+	ImportNodesWithBodyWithResponse(ctx context.Context, namespace NamespacePath, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportNodesResponse, error)
 
 	// GetNodeStatsWithResponse request
 	GetNodeStatsWithResponse(ctx context.Context, namespace NamespacePath, reqEditors ...RequestEditorFn) (*GetNodeStatsResponse, error)
@@ -10412,6 +10985,140 @@ func (r UpdateFlowSecretResponse) ContentType() string {
 	return ""
 }
 
+type ListFlowVersionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *FlowVersionsResp
+	JSON400      *BadRequest
+	JSON403      *Forbidden
+	JSON404      *NotFound
+}
+
+// Status returns HTTPResponse.Status
+func (r ListFlowVersionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListFlowVersionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListFlowVersionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DiffFlowVersionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *FlowVersionDiff
+	JSON400      *BadRequest
+	JSON403      *Forbidden
+	JSON404      *NotFound
+}
+
+// Status returns HTTPResponse.Status
+func (r DiffFlowVersionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DiffFlowVersionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DiffFlowVersionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetFlowVersionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *FlowVersionResp
+	JSON400      *BadRequest
+	JSON403      *Forbidden
+	JSON404      *NotFound
+}
+
+// Status returns HTTPResponse.Status
+func (r GetFlowVersionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetFlowVersionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetFlowVersionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ActivateFlowVersionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *FlowVersionActivateResp
+	JSON400      *BadRequest
+	JSON403      *Forbidden
+	JSON404      *NotFound
+	JSON409      *Error
+	JSON422      *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r ActivateFlowVersionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ActivateFlowVersionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ActivateFlowVersionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type DownloadExecutionLogResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -10731,6 +11438,38 @@ func (r CreateNodeResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CreateNodeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ImportNodesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *NodeImportResp
+	JSON400      *Error
+	JSON403      *Forbidden
+}
+
+// Status returns HTTPResponse.Status
+func (r ImportNodesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ImportNodesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ImportNodesResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -12005,6 +12744,42 @@ func (c *ClientWithResponses) UpdateFlowSecretWithResponse(ctx context.Context, 
 	return ParseUpdateFlowSecretResponse(rsp)
 }
 
+// ListFlowVersionsWithResponse request returning *ListFlowVersionsResponse
+func (c *ClientWithResponses) ListFlowVersionsWithResponse(ctx context.Context, namespace NamespacePath, flowID string, params *ListFlowVersionsParams, reqEditors ...RequestEditorFn) (*ListFlowVersionsResponse, error) {
+	rsp, err := c.ListFlowVersions(ctx, namespace, flowID, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListFlowVersionsResponse(rsp)
+}
+
+// DiffFlowVersionsWithResponse request returning *DiffFlowVersionsResponse
+func (c *ClientWithResponses) DiffFlowVersionsWithResponse(ctx context.Context, namespace NamespacePath, flowID string, params *DiffFlowVersionsParams, reqEditors ...RequestEditorFn) (*DiffFlowVersionsResponse, error) {
+	rsp, err := c.DiffFlowVersions(ctx, namespace, flowID, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDiffFlowVersionsResponse(rsp)
+}
+
+// GetFlowVersionWithResponse request returning *GetFlowVersionResponse
+func (c *ClientWithResponses) GetFlowVersionWithResponse(ctx context.Context, namespace NamespacePath, flowID string, version FlowVersionPath, reqEditors ...RequestEditorFn) (*GetFlowVersionResponse, error) {
+	rsp, err := c.GetFlowVersion(ctx, namespace, flowID, version, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetFlowVersionResponse(rsp)
+}
+
+// ActivateFlowVersionWithResponse request returning *ActivateFlowVersionResponse
+func (c *ClientWithResponses) ActivateFlowVersionWithResponse(ctx context.Context, namespace NamespacePath, flowID string, version FlowVersionPath, reqEditors ...RequestEditorFn) (*ActivateFlowVersionResponse, error) {
+	rsp, err := c.ActivateFlowVersion(ctx, namespace, flowID, version, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseActivateFlowVersionResponse(rsp)
+}
+
 // DownloadExecutionLogWithResponse request returning *DownloadExecutionLogResponse
 func (c *ClientWithResponses) DownloadExecutionLogWithResponse(ctx context.Context, namespace NamespacePath, logID openapi_types.UUID, reqEditors ...RequestEditorFn) (*DownloadExecutionLogResponse, error) {
 	rsp, err := c.DownloadExecutionLog(ctx, namespace, logID, reqEditors...)
@@ -12134,6 +12909,15 @@ func (c *ClientWithResponses) CreateNodeWithResponse(ctx context.Context, namesp
 		return nil, err
 	}
 	return ParseCreateNodeResponse(rsp)
+}
+
+// ImportNodesWithBodyWithResponse request with arbitrary body returning *ImportNodesResponse
+func (c *ClientWithResponses) ImportNodesWithBodyWithResponse(ctx context.Context, namespace NamespacePath, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportNodesResponse, error) {
+	rsp, err := c.ImportNodesWithBody(ctx, namespace, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseImportNodesResponse(rsp)
 }
 
 // GetNodeStatsWithResponse request returning *GetNodeStatsResponse
@@ -14154,6 +14938,208 @@ func ParseUpdateFlowSecretResponse(rsp *http.Response) (*UpdateFlowSecretRespons
 	return response, nil
 }
 
+// ParseListFlowVersionsResponse parses an HTTP response from a ListFlowVersionsWithResponse call
+func ParseListFlowVersionsResponse(rsp *http.Response) (*ListFlowVersionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListFlowVersionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FlowVersionsResp
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDiffFlowVersionsResponse parses an HTTP response from a DiffFlowVersionsWithResponse call
+func ParseDiffFlowVersionsResponse(rsp *http.Response) (*DiffFlowVersionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DiffFlowVersionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FlowVersionDiff
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetFlowVersionResponse parses an HTTP response from a GetFlowVersionWithResponse call
+func ParseGetFlowVersionResponse(rsp *http.Response) (*GetFlowVersionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetFlowVersionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FlowVersionResp
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseActivateFlowVersionResponse parses an HTTP response from a ActivateFlowVersionWithResponse call
+func ParseActivateFlowVersionResponse(rsp *http.Response) (*ActivateFlowVersionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ActivateFlowVersionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FlowVersionActivateResp
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseDownloadExecutionLogResponse parses an HTTP response from a DownloadExecutionLogWithResponse call
 func ParseDownloadExecutionLogResponse(rsp *http.Response) (*DownloadExecutionLogResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -14381,6 +15367,46 @@ func ParseCreateNodeResponse(rsp *http.Response) (*CreateNodeResponse, error) {
 			return nil, err
 		}
 		response.JSON201 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseImportNodesResponse parses an HTTP response from a ImportNodesWithResponse call
+func ParseImportNodesResponse(rsp *http.Response) (*ImportNodesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ImportNodesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest NodeImportResp
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	}
 

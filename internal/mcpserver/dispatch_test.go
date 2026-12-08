@@ -54,6 +54,11 @@ type harness struct {
 
 func newHarness(t *testing.T, routes func(e *echo.Echo)) *harness {
 	t.Helper()
+	return newHarnessWithAccess(t, models.APITokenAccessReadWrite, routes)
+}
+
+func newHarnessWithAccess(t *testing.T, access models.APITokenAccess, routes func(e *echo.Echo)) *harness {
+	t.Helper()
 
 	e := echo.New()
 	routes(e)
@@ -67,6 +72,7 @@ func newHarness(t *testing.T, routes func(e *echo.Echo)) *harness {
 	}), func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
 			c.Set("user", models.UserInfo{ID: "user-1"})
+			c.Set("token_access", access)
 			return next(c)
 		}
 	})
@@ -238,5 +244,49 @@ func TestCreateFlowSchemaFollowsValidateTags(t *testing.T) {
 	mode := meta["properties"].(map[string]any)["execution_mode"].(map[string]any)
 	if got, _ := json.Marshal(mode["enum"]); string(got) != `["","sequential","dag"]` {
 		t.Errorf("execution_mode.enum = %s", got)
+	}
+}
+
+func TestReadOnlyTokenListsOnlyReadOnlyTools(t *testing.T) {
+	full := newHarness(t, func(e *echo.Echo) {})
+	all, err := full.cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ro := newHarnessWithAccess(t, models.APITokenAccessReadOnly, func(e *echo.Echo) {})
+	listed, err := ro.cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := map[string]bool{}
+	for _, tool := range all.Tools {
+		if tool.Annotations != nil && tool.Annotations.ReadOnlyHint {
+			want[tool.Name] = true
+		}
+	}
+	if len(want) == 0 || len(want) == len(all.Tools) {
+		t.Fatalf("expected a mix of read-only and write tools, got %d of %d", len(want), len(all.Tools))
+	}
+
+	got := map[string]bool{}
+	for _, tool := range listed.Tools {
+		got[tool.Name] = true
+		if !want[tool.Name] {
+			t.Errorf("read-only token was offered write tool %q", tool.Name)
+		}
+	}
+	for name := range want {
+		if !got[name] {
+			t.Errorf("read-only token is missing read tool %q", name)
+		}
+	}
+
+	if _, err := ro.cs.CallTool(context.Background(), &mcp.CallToolParams{
+		Name:      "delete_flow",
+		Arguments: map[string]any{"namespace": "default", "flow_id": "x"},
+	}); err == nil {
+		t.Error("read-only token was able to call delete_flow")
 	}
 }

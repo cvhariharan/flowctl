@@ -1,14 +1,15 @@
 -- name: CreateAPIToken :one
-INSERT INTO api_tokens (user_id, label, token_hash)
+INSERT INTO api_tokens (user_id, label, token_hash, access)
 VALUES (
     (SELECT id FROM users WHERE users.uuid = sqlc.arg(user_uuid)),
     sqlc.arg(label),
-    sqlc.arg(token_hash)
+    sqlc.arg(token_hash),
+    sqlc.arg(access)
 )
 RETURNING *;
 
 -- name: GetAPITokenByHash :one
-SELECT t.id, t.uuid, t.user_id, t.label, t.token_hash, t.last_used_at, t.created_at, t.updated_at,
+SELECT t.id, t.uuid, t.user_id, t.label, t.token_hash, t.access, t.last_used_at, t.created_at, t.updated_at,
        u.uuid AS user_uuid
 FROM api_tokens t
 JOIN users u ON u.id = t.user_id

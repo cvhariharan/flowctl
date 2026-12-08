@@ -3,6 +3,7 @@ package handlers
 import (
 	"net/http"
 
+	"github.com/cvhariharan/flowctl/internal/core/models"
 	"github.com/labstack/echo/v4"
 )
 
@@ -17,10 +18,15 @@ func (h *Handler) HandleCreateAPIToken(c echo.Context) error {
 		return wrapError(ErrInvalidInput, "could not decode request", err, nil)
 	}
 	if err := h.validate.Struct(req); err != nil {
-		return wrapError(ErrValidationFailed, "label is required", err, nil)
+		return wrapError(ErrValidationFailed, "label is required and access must be read_only or read_write", err, nil)
 	}
 
-	raw, model, err := h.co.CreateAPIToken(c.Request().Context(), user.ID, req.Label)
+	access := req.Access
+	if access == "" {
+		access = models.APITokenAccessReadWrite
+	}
+
+	raw, model, err := h.co.CreateAPIToken(c.Request().Context(), user.ID, req.Label, access)
 	if err != nil {
 		return wrapError(ErrOperationFailed, "could not create api token", err, nil)
 	}

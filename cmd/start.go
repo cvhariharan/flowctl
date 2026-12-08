@@ -340,7 +340,7 @@ func startServer(db *sqlx.DB, co *core.Core, metricsManager *metrics.Manager, lo
 
 	e.HTTPErrorHandler = h.ErrorHandler
 
-	api := e.Group("/api/v1", h.Authenticate)
+	api := e.Group("/api/v1", h.Authenticate, h.EnforceTokenAccess)
 
 	api.GET("/messengers", h.HandleGetMessengers)
 

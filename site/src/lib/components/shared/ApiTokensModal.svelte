@@ -6,7 +6,7 @@
   import IconCopy from '@tabler/icons-svelte/icons/copy';
   import IconCheck from '@tabler/icons-svelte/icons/check';
   import IconTrash from '@tabler/icons-svelte/icons/trash';
-  import type { ApiToken, ApiTokenCreated } from '$lib/types';
+  import type { ApiToken, ApiTokenAccess, ApiTokenCreated } from '$lib/types';
 
   let { onClose }: { onClose: () => void } = $props();
 
@@ -15,6 +15,7 @@
   let loading = $state(true);
   let creating = $state(false);
   let label = $state('');
+  let access = $state<ApiTokenAccess>('read_only');
   let newToken = $state<ApiTokenCreated | null>(null);
   let copied = $state(false);
   let tokenToRevoke = $state<ApiToken | null>(null);
@@ -35,8 +36,9 @@
     if (!label.trim() || creating) return;
     creating = true;
     try {
-      newToken = await apiClient.apiTokens.create(label.trim());
+      newToken = await apiClient.apiTokens.create(label.trim(), access);
       label = '';
+      access = 'read_only';
       await loadTokens();
     } catch (err) {
       handleInlineError(err, 'Unable to create API token');
@@ -87,7 +89,8 @@
   <header>
     <h3>API Tokens</h3>
     <p class="text-light">
-      Authenticate API clients. Tokens carry the same permissions as your user.
+      Authenticate API clients. Tokens carry the same permissions as your user; read-only tokens
+      can view but never make changes.
     </p>
   </header>
 
@@ -118,6 +121,10 @@
             disabled={creating}
             use:autofocus
           />
+          <select class="access-select" bind:value={access} disabled={creating} aria-label="Token access">
+            <option value="read_only">Read-only</option>
+            <option value="read_write">Read &amp; write</option>
+          </select>
           <button type="submit" disabled={creating || !label.trim()}>
             <span class="hstack gap-2 justify-center" aria-busy={creating} data-spinner="small">
               Create token
@@ -137,6 +144,7 @@
           <thead>
             <tr>
               <th>Label</th>
+              <th>Access</th>
               <th>Created</th>
               <th>Last used</th>
               <th></th>
@@ -146,6 +154,13 @@
             {#each tokens as t (t.uuid)}
               <tr>
                 <td>{t.label}</td>
+                <td>
+                  {#if t.access === 'read_only'}
+                    <span class="badge neutral">Read-only</span>
+                  {:else}
+                    <span class="badge primary">Read &amp; write</span>
+                  {/if}
+                </td>
                 <td>{formatDate(t.created_at)}</td>
                 <td>{formatDate(t.last_used_at)}</td>
                 <td class="text-right">
@@ -187,6 +202,11 @@
     width: 100%;
     max-width: 44rem;
     max-height: 85vh;
+  }
+
+  .access-select {
+    flex: 0 0 auto;
+    width: auto;
   }
 
   .token-list {

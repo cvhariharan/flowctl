@@ -215,6 +215,8 @@ paths:
                   type: string
                   maxLength: 150
                   example: ci-pipeline
+                access:
+                  $ref: "#/components/schemas/APITokenAccess"
       responses:
         "201":
           description: Token created
@@ -1717,6 +1719,8 @@ components:
       description: |
         User-scoped API token. Mint via `POST /api/v1/users/me/api-tokens` while
         logged in via the browser. Send as `Authorization: Bearer fctl_pat_...`.
+        Read-only tokens are rejected with `403` on any request other than
+        `GET` and `POST /api/v1/permissions/check`.
     executorBearerAuth:
       type: http
       scheme: bearer
@@ -1839,12 +1843,21 @@ components:
         value: { type: string }
 
     # API tokens
+    APITokenAccess:
+      type: string
+      enum: [read_only, read_write]
+      default: read_write
+      description: |
+        `read_only` tokens can only make `GET` requests (plus
+        `POST /api/v1/permissions/check`); any other request gets `403`.
+        Both levels are further limited by the owner's RBAC permissions.
     APIToken:
       type: object
-      required: [uuid, label, created_at]
+      required: [uuid, label, access, created_at]
       properties:
         uuid: { type: string, format: uuid }
         label: { type: string }
+        access: { $ref: "#/components/schemas/APITokenAccess" }
         last_used_at: { type: string, format: date-time, nullable: true }
         created_at: { type: string, format: date-time }
     APITokenCreated:

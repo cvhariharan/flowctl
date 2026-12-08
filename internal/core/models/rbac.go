@@ -74,6 +74,15 @@ func ValidResource(r Resource) bool {
 	}
 }
 
+func (a RBACAction) IsReadOnly() bool {
+	switch a {
+	case RBACActionView, RBACActionViewConfig, RBACActionExport:
+		return true
+	default:
+		return false
+	}
+}
+
 // ValidRBACAction checks if the given action is a known RBAC action.
 func ValidRBACAction(a RBACAction) bool {
 	switch a {

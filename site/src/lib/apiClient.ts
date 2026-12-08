@@ -61,6 +61,7 @@ import type {
   SchedulesPaginateResponse,
   ApiToken,
   ApiTokenCreated,
+  ApiTokenAccess,
   AppInfoResponse
 } from './types.js';
 
@@ -184,10 +185,10 @@ export const apiClient = {
   // User API tokens
   apiTokens: {
     list: () => baseFetch<ApiToken[]>('/api/v1/users/me/api-tokens'),
-    create: (label: string) =>
+    create: (label: string, access: ApiTokenAccess) =>
       baseFetch<ApiTokenCreated>('/api/v1/users/me/api-tokens', {
         method: 'POST',
-        body: JSON.stringify({ label }),
+        body: JSON.stringify({ label, access }),
       }),
     revoke: (uuid: string) =>
       baseFetch<void>(`/api/v1/users/me/api-tokens/${uuid}`, {

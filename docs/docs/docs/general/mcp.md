@@ -32,6 +32,8 @@ FLOWCTL_MCP__MAX_BODY_SIZE=1048576
 
 Agents authenticate with a personal API token. Open the user menu, choose **Credentials**, and create a token.
 
+Each token is either **Read-only** or **Read & write**. Both are limited to the permissions the token's owner has. A read-only token can list and inspect flows, executions, schedules and versions, but it can never trigger, change or delete anything. Agents connecting with a read-only token are only offered the read-only tools. Use a read-only token for agents that only need to answer questions about flows and executions.
+
 ## Connecting a client
 
 ### Claude Code

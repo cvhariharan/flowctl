@@ -1149,7 +1149,8 @@ type KVEntry struct {
 }
 
 type APITokenCreateReq struct {
-	Label string `json:"label" validate:"required,max=150"`
+	Label  string                `json:"label" validate:"required,max=150"`
+	Access models.APITokenAccess `json:"access" validate:"omitempty,oneof=read_only read_write"`
 }
 
 type APITokenCreateResp struct {

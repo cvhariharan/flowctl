@@ -15,6 +15,48 @@ import (
 	"github.com/sqlc-dev/pqtype"
 )
 
+type ApiTokenAccess string
+
+const (
+	ApiTokenAccessReadOnly  ApiTokenAccess = "read_only"
+	ApiTokenAccessReadWrite ApiTokenAccess = "read_write"
+)
+
+func (e *ApiTokenAccess) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ApiTokenAccess(s)
+	case string:
+		*e = ApiTokenAccess(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ApiTokenAccess: %T", src)
+	}
+	return nil
+}
+
+type NullApiTokenAccess struct {
+	ApiTokenAccess ApiTokenAccess `json:"api_token_access"`
+	Valid          bool           `json:"valid"` // Valid is true if ApiTokenAccess is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullApiTokenAccess) Scan(value interface{}) error {
+	if value == nil {
+		ns.ApiTokenAccess, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ApiTokenAccess.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullApiTokenAccess) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ApiTokenAccess), nil
+}
+
 type ApprovalStatus string
 
 const (
@@ -369,14 +411,15 @@ func (ns NullUserRoleType) Value() (driver.Value, error) {
 }
 
 type ApiToken struct {
-	ID         int32        `db:"id" json:"id"`
-	Uuid       uuid.UUID    `db:"uuid" json:"uuid"`
-	UserID     int32        `db:"user_id" json:"user_id"`
-	Label      string       `db:"label" json:"label"`
-	TokenHash  string       `db:"token_hash" json:"token_hash"`
-	LastUsedAt sql.NullTime `db:"last_used_at" json:"last_used_at"`
-	CreatedAt  time.Time    `db:"created_at" json:"created_at"`
-	UpdatedAt  time.Time    `db:"updated_at" json:"updated_at"`
+	ID         int32          `db:"id" json:"id"`
+	Uuid       uuid.UUID      `db:"uuid" json:"uuid"`
+	UserID     int32          `db:"user_id" json:"user_id"`
+	Label      string         `db:"label" json:"label"`
+	TokenHash  string         `db:"token_hash" json:"token_hash"`
+	LastUsedAt sql.NullTime   `db:"last_used_at" json:"last_used_at"`
+	CreatedAt  time.Time      `db:"created_at" json:"created_at"`
+	UpdatedAt  time.Time      `db:"updated_at" json:"updated_at"`
+	Access     ApiTokenAccess `db:"access" json:"access"`
 }
 
 type Approval struct {

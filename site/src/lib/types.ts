@@ -672,9 +672,12 @@ export interface TableProps<T = any> {
   emptyIcon?: string;
 }
 
+export type ApiTokenAccess = 'read_only' | 'read_write';
+
 export interface ApiToken {
   uuid: string;
   label: string;
+  access: ApiTokenAccess;
   last_used_at?: string;
   created_at: string;
 }

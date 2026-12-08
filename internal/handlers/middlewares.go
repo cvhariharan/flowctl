@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/cvhariharan/flowctl/internal/core"
@@ -43,13 +44,14 @@ func (h *Handler) Authenticate(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c echo.Context) error {
 		// Check for user API token (PAT). The PAT prefix `fctl_pat_` overlaps the
 		// executor prefix `fctl_`, so PATs must be routed first.
-		patUser, ok, err := h.authenticateAPIToken(c)
+		pat, ok, err := h.authenticateAPIToken(c)
 		if err != nil {
 			return wrapError(ErrAuthenticationFailed, "invalid api token", err, nil)
 		}
 		if ok {
-			c.Set("user", patUser)
+			c.Set("user", pat.User)
 			c.Set("auth_method", "pat")
+			c.Set("token_access", pat.Access)
 			return next(c)
 		}
 
@@ -130,19 +132,50 @@ func (h *Handler) Authenticate(next echo.HandlerFunc) echo.HandlerFunc {
 }
 
 // authenticateAPIToken checks for a user-scoped PAT in the Authorization header.
-// Returns (userInfo, true, nil) on success, (_, false, nil) when no PAT is
+// Returns (auth, true, nil) on success, (_, false, nil) when no PAT is
 // present, and (_, _, err) when a PAT is present but invalid.
-func (h *Handler) authenticateAPIToken(c echo.Context) (models.UserInfo, bool, error) {
+func (h *Handler) authenticateAPIToken(c echo.Context) (models.APITokenAuth, bool, error) {
 	authHeader := c.Request().Header.Get("Authorization")
 	if !strings.HasPrefix(authHeader, "Bearer "+core.APITokenPrefix) {
-		return models.UserInfo{}, false, nil
+		return models.APITokenAuth{}, false, nil
 	}
 	token := strings.TrimPrefix(authHeader, "Bearer ")
-	ui, err := h.co.AuthenticateAPIToken(c.Request().Context(), token)
+	auth, err := h.co.AuthenticateAPIToken(c.Request().Context(), token)
 	if err != nil {
-		return models.UserInfo{}, false, err
+		return models.APITokenAuth{}, false, err
 	}
-	return ui, true, nil
+	return auth, true, nil
+}
+
+var readOnlyTokenPostRoutes = map[string]bool{
+	"/api/v1/permissions/check": true,
+}
+
+func isReadOnlyToken(c echo.Context) bool {
+	if method, _ := c.Get("auth_method").(string); method != "pat" {
+		return false
+	}
+	access, _ := c.Get("token_access").(models.APITokenAccess)
+	return access != models.APITokenAccessReadWrite
+}
+
+func (h *Handler) EnforceTokenAccess(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c echo.Context) error {
+		if !isReadOnlyToken(c) {
+			return next(c)
+		}
+
+		switch c.Request().Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+			return next(c)
+		case http.MethodPost:
+			if readOnlyTokenPostRoutes[c.Path()] {
+				return next(c)
+			}
+		}
+
+		return wrapError(ErrForbidden, "this api token is read-only", nil, nil)
+	}
 }
 
 // RequireSessionAuth blocks requests that were authenticated via a PAT or
