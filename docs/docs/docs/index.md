@@ -243,6 +243,7 @@ Configure webhook settings to enable webhook notifications for flow events. Webh
   logout_url = ""
   redirect_url = ""
   label = "Sign in with OIDC"
+  allow_unverified_email = false
   auto_create_users.enabled = false
   auto_create_users.namespace = "default"
   auto_create_users.role = "user"
@@ -270,6 +271,7 @@ The provider must support the OpenID Connect authorization code flow and return 
 - **`logout_url`** (optional): Override the provider's discovered logout endpoint. Only used when `logout_enabled` is `true`.
 - **`redirect_url`** (optional): Callback URL for OIDC authentication (default: `<app.root_url>/auth/callback`).
 - **`label`** (optional): Label for the SSO button.
+- **`allow_unverified_email`** (optional): Accept ID tokens whose `email_verified` claim is `false` (default: `false`). By default flowctl rejects such logins, because the email address identifies the flowctl account. Enable this only for providers you trust to assert email addresses, for example Keycloak or Authentik with users synced from LDAP.
 - **`auto_create_users.enabled`** (optional): Automatically create a flowctl account for users logging in for the first time (default: `false`). See [Auto-Creating Users on Login](/docs/general/access-control#auto-creating-users-on-login).
 - **`auto_create_users.namespace`** (optional): Namespace to add new users to (default: `"default"`).
 - **`auto_create_users.role`** (optional): Namespace role for new users: `user`, `operator`, `reviewer`, or `admin` (default: `"user"`).

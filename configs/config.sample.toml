@@ -78,6 +78,8 @@ logout_enabled = false
 logout_url = ""
 # (optional) Sign in label
 label = ""
+# (optional) Accept ID tokens with email_verified = false, e.g. for LDAP-synced users (default: false)
+allow_unverified_email = false
 # (optional) Auto create users
 # auto_create_users.enabled = false
 # auto_create_users.namespace = "default"
