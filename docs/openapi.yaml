@@ -854,6 +854,27 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ExecutionsPaginateResponse" }
 
+  /api/v1/{namespace}/flows/executions/stats:
+    parameters:
+      - $ref: "#/components/parameters/NamespacePath"
+    get:
+      operationId: GetExecutionStats
+      tags: [Flows]
+      summary: Execution counts by status for runs in a time range
+      description: >-
+        Counts executions the caller can see whose scheduled time (or creation
+        time, for unscheduled runs) falls in [from, to).
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date-time } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExecutionStatsResp" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
   /api/v1/{namespace}/flows/executions/{execID}:
     parameters:
       - $ref: "#/components/parameters/NamespacePath"
@@ -2386,6 +2407,16 @@ components:
           type: object
           description: Output variables, present on the frames that carry an action's results.
           additionalProperties: { type: string }
+    ExecutionStatsResp:
+      type: object
+      properties:
+        completed: { type: integer, format: int64 }
+        errored: { type: integer, format: int64 }
+        cancelled: { type: integer, format: int64 }
+        running: { type: integer, format: int64 }
+        pending: { type: integer, format: int64 }
+        pending_approval: { type: integer, format: int64 }
+
     ExecutionsPaginateResponse:
       type: object
       properties:

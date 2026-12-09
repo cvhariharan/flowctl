@@ -97,6 +97,7 @@ type Querier interface {
 	GetExecutionContextByUUID(ctx context.Context, arg GetExecutionContextByUUIDParams) (json.RawMessage, error)
 	GetExecutionFlowSource(ctx context.Context, arg GetExecutionFlowSourceParams) (GetExecutionFlowSourceRow, error)
 	GetExecutionProjection(ctx context.Context, execID string) (Execution, error)
+	GetExecutionStats(ctx context.Context, arg GetExecutionStatsParams) (GetExecutionStatsRow, error)
 	GetExecutionsByFlow(ctx context.Context, arg GetExecutionsByFlowParams) ([]GetExecutionsByFlowRow, error)
 	GetExecutionsByFlowPaginated(ctx context.Context, arg GetExecutionsByFlowPaginatedParams) ([]GetExecutionsByFlowPaginatedRow, error)
 	GetExecutorKV(ctx context.Context, arg GetExecutorKVParams) (ExecutorKvStore, error)

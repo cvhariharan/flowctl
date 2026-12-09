@@ -30,6 +30,7 @@
     import IconChevronDown from "@tabler/icons-svelte/icons/chevron-down";
     import NameLinkCell from "$lib/components/shared/cells/NameLinkCell.svelte";
     import MutedTextCell from "$lib/components/shared/cells/MutedTextCell.svelte";
+    import ExecutionStats from "$lib/components/flows/ExecutionStats.svelte";
 
     // Sanity guard only; the server enforces max_flow_import_size.
     const MAX_IMPORT_BYTES = 1024 * 1024;
@@ -477,6 +478,10 @@
             style="display: none"
             onchange={handleImportFile}
         />
+    {/if}
+
+    {#if !activeGroup}
+        <ExecutionStats {namespace} />
     {/if}
 
     {#if activeGroup}

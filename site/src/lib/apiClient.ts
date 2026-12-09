@@ -25,6 +25,7 @@ import type {
   NodeResp,
   NodesPaginateResponse,
   NodeStatsResp,
+  ExecutionStatsResp,
   NodeImportResp,
   CredentialReq,
   CredentialResp,
@@ -510,6 +511,8 @@ export const apiClient = {
       baseFetch<ExecutionsPaginateResponse>(`/api/v1/${encodeURIComponent(namespace)}/flows/executions${buildQueryString(params)}`),
     getById: (namespace: string, execId: string) =>
       baseFetch<ExecutionSummary>(`/api/v1/${encodeURIComponent(namespace)}/flows/executions/${execId}`),
+    stats: (namespace: string, range: { from: string; to: string }) =>
+      baseFetch<ExecutionStatsResp>(`/api/v1/${encodeURIComponent(namespace)}/flows/executions/stats${buildQueryString(range)}`),
     listForFlow: (namespace: string, flowId: string, params: PaginateRequest = {}) =>
       baseFetch<ExecutionsPaginateResponse>(`/api/v1/${encodeURIComponent(namespace)}/flows/${flowId}/executions${buildQueryString(params)}`),
     cancel: (namespace: string, execId: string) =>

@@ -450,6 +450,49 @@ func (h *Handler) HandleAllExecutionsPagination(c echo.Context) error {
 	})
 }
 
+func (h *Handler) HandleGetExecutionStats(c echo.Context) error {
+	namespace, ok := c.Get("namespace").(string)
+	if !ok {
+		return wrapError(ErrRequiredFieldMissing, "could not get namespace", nil, nil)
+	}
+
+	var req ExecutionStatsRequest
+	if err := c.Bind(&req); err != nil {
+		return wrapError(ErrInvalidInput, "invalid request", err, nil)
+	}
+
+	from, err := time.Parse(time.RFC3339, req.From)
+	if err != nil {
+		return wrapError(ErrInvalidInput, "from must be an RFC 3339 timestamp", err, nil)
+	}
+	to, err := time.Parse(time.RFC3339, req.To)
+	if err != nil {
+		return wrapError(ErrInvalidInput, "to must be an RFC 3339 timestamp", err, nil)
+	}
+	if !from.Before(to) {
+		return wrapError(ErrInvalidInput, "from must be before to", fmt.Errorf("invalid time range"), nil)
+	}
+
+	userInfo, err := h.getUserInfo(c)
+	if err != nil {
+		return wrapError(ErrForbidden, "could not get user info", err, nil)
+	}
+
+	stats, err := h.co.GetExecutionStats(c.Request().Context(), namespace, userInfo.ID, from, to)
+	if err != nil {
+		return wrapError(ErrOperationFailed, "could not get execution stats", err, nil)
+	}
+
+	return c.JSON(http.StatusOK, ExecutionStatsResp{
+		Completed:       stats.Completed,
+		Errored:         stats.Errored,
+		Cancelled:       stats.Cancelled,
+		Running:         stats.Running,
+		Pending:         stats.Pending,
+		PendingApproval: stats.PendingApproval,
+	})
+}
+
 func (h *Handler) HandleGetFlowInputs(c echo.Context) error {
 	namespace, ok := c.Get("namespace").(string)
 	if !ok {

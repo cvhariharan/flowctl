@@ -296,6 +296,46 @@ WITH namespace_lookup AS (
 )
 SELECT p.*, pc.page_count, t.total_count FROM paged p, page_count pc, total t;
 
+-- name: GetExecutionStats :one
+WITH namespace_lookup AS (
+    SELECT id FROM namespaces WHERE namespaces.uuid = sqlc.arg(namespace_uuid)
+), caller AS (
+    SELECT id, role FROM users WHERE users.uuid = sqlc.arg(user_uuid)
+), user_namespaces AS (
+    SELECT nm.role
+    FROM namespace_members nm
+    WHERE nm.namespace_id = (SELECT id FROM namespace_lookup)
+      AND nm.user_id = (SELECT id FROM caller)
+    UNION
+    SELECT nm.role
+    FROM namespace_members nm
+    JOIN group_memberships gm ON nm.group_id = gm.group_id
+    WHERE nm.namespace_id = (SELECT id FROM namespace_lookup)
+      AND gm.user_id = (SELECT id FROM caller)
+), filtered AS (
+    SELECT el.status
+    FROM executions el
+    JOIN flows f ON el.flow_id = f.id
+    WHERE el.namespace_id = (SELECT id FROM namespace_lookup)
+      AND f.is_active = TRUE
+      AND (el.scheduled_at IS NULL OR el.scheduled_at <= NOW())
+      AND COALESCE(el.scheduled_at, el.created_at) >= sqlc.arg(from_time)::timestamptz
+      AND COALESCE(el.scheduled_at, el.created_at) < sqlc.arg(to_time)::timestamptz
+      AND (
+        el.triggered_by = (SELECT id FROM caller)
+        OR EXISTS (SELECT 1 FROM caller WHERE role = 'superuser')
+        OR EXISTS (SELECT 1 FROM user_namespaces WHERE role IN ('admin', 'reviewer', 'operator'))
+      )
+)
+SELECT
+    COUNT(*) FILTER (WHERE status = 'completed') AS completed,
+    COUNT(*) FILTER (WHERE status = 'errored') AS errored,
+    COUNT(*) FILTER (WHERE status = 'cancelled') AS cancelled,
+    COUNT(*) FILTER (WHERE status = 'running') AS running,
+    COUNT(*) FILTER (WHERE status = 'pending') AS pending,
+    COUNT(*) FILTER (WHERE status = 'pending_approval') AS pending_approval
+FROM filtered;
+
 -- name: ExecutionExistsForFlow :one
 WITH namespace_lookup AS (
     SELECT id FROM namespaces WHERE namespaces.uuid = $2

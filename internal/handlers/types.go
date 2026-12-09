@@ -221,6 +221,20 @@ type NodesPaginateResponse struct {
 	TotalCount int64      `json:"total_count"`
 }
 
+type ExecutionStatsRequest struct {
+	From string `query:"from"`
+	To   string `query:"to"`
+}
+
+type ExecutionStatsResp struct {
+	Completed       int64 `json:"completed"`
+	Errored         int64 `json:"errored"`
+	Cancelled       int64 `json:"cancelled"`
+	Running         int64 `json:"running"`
+	Pending         int64 `json:"pending"`
+	PendingApproval int64 `json:"pending_approval"`
+}
+
 type NodeStatsResp struct {
 	TotalHosts int64 `json:"total_hosts"`
 	SSHHosts   int64 `json:"ssh_hosts"`

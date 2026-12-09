@@ -696,6 +696,82 @@ func (q *Queries) GetExecutionProjection(ctx context.Context, execID string) (Ex
 	return i, err
 }
 
+const getExecutionStats = `-- name: GetExecutionStats :one
+WITH namespace_lookup AS (
+    SELECT id FROM namespaces WHERE namespaces.uuid = $1
+), caller AS (
+    SELECT id, role FROM users WHERE users.uuid = $2
+), user_namespaces AS (
+    SELECT nm.role
+    FROM namespace_members nm
+    WHERE nm.namespace_id = (SELECT id FROM namespace_lookup)
+      AND nm.user_id = (SELECT id FROM caller)
+    UNION
+    SELECT nm.role
+    FROM namespace_members nm
+    JOIN group_memberships gm ON nm.group_id = gm.group_id
+    WHERE nm.namespace_id = (SELECT id FROM namespace_lookup)
+      AND gm.user_id = (SELECT id FROM caller)
+), filtered AS (
+    SELECT el.status
+    FROM executions el
+    JOIN flows f ON el.flow_id = f.id
+    WHERE el.namespace_id = (SELECT id FROM namespace_lookup)
+      AND f.is_active = TRUE
+      AND (el.scheduled_at IS NULL OR el.scheduled_at <= NOW())
+      AND COALESCE(el.scheduled_at, el.created_at) >= $3::timestamptz
+      AND COALESCE(el.scheduled_at, el.created_at) < $4::timestamptz
+      AND (
+        el.triggered_by = (SELECT id FROM caller)
+        OR EXISTS (SELECT 1 FROM caller WHERE role = 'superuser')
+        OR EXISTS (SELECT 1 FROM user_namespaces WHERE role IN ('admin', 'reviewer', 'operator'))
+      )
+)
+SELECT
+    COUNT(*) FILTER (WHERE status = 'completed') AS completed,
+    COUNT(*) FILTER (WHERE status = 'errored') AS errored,
+    COUNT(*) FILTER (WHERE status = 'cancelled') AS cancelled,
+    COUNT(*) FILTER (WHERE status = 'running') AS running,
+    COUNT(*) FILTER (WHERE status = 'pending') AS pending,
+    COUNT(*) FILTER (WHERE status = 'pending_approval') AS pending_approval
+FROM filtered
+`
+
+type GetExecutionStatsParams struct {
+	NamespaceUuid uuid.UUID `db:"namespace_uuid" json:"namespace_uuid"`
+	UserUuid      uuid.UUID `db:"user_uuid" json:"user_uuid"`
+	FromTime      time.Time `db:"from_time" json:"from_time"`
+	ToTime        time.Time `db:"to_time" json:"to_time"`
+}
+
+type GetExecutionStatsRow struct {
+	Completed       int64 `db:"completed" json:"completed"`
+	Errored         int64 `db:"errored" json:"errored"`
+	Cancelled       int64 `db:"cancelled" json:"cancelled"`
+	Running         int64 `db:"running" json:"running"`
+	Pending         int64 `db:"pending" json:"pending"`
+	PendingApproval int64 `db:"pending_approval" json:"pending_approval"`
+}
+
+func (q *Queries) GetExecutionStats(ctx context.Context, arg GetExecutionStatsParams) (GetExecutionStatsRow, error) {
+	row := q.db.QueryRowContext(ctx, getExecutionStats,
+		arg.NamespaceUuid,
+		arg.UserUuid,
+		arg.FromTime,
+		arg.ToTime,
+	)
+	var i GetExecutionStatsRow
+	err := row.Scan(
+		&i.Completed,
+		&i.Errored,
+		&i.Cancelled,
+		&i.Running,
+		&i.Pending,
+		&i.PendingApproval,
+	)
+	return i, err
+}
+
 const getExecutionsByFlow = `-- name: GetExecutionsByFlow :many
 WITH user_lookup AS (
     SELECT id FROM users WHERE users.uuid = $2

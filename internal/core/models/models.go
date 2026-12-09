@@ -191,6 +191,15 @@ type ExecutionSummary struct {
 	ActionStates    map[string]execstate.ActionState
 }
 
+type ExecutionStats struct {
+	Completed       int64
+	Errored         int64
+	Cancelled       int64
+	Running         int64
+	Pending         int64
+	PendingApproval int64
+}
+
 type ScheduledExecution struct {
 	ExecID      string
 	ScheduledAt time.Time

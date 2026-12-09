@@ -243,6 +243,15 @@ export interface NodeResp {
   auth: NodeAuth;
 }
 
+export interface ExecutionStatsResp {
+  completed: number;
+  errored: number;
+  cancelled: number;
+  running: number;
+  pending: number;
+  pending_approval: number;
+}
+
 export interface NodeStatsResp {
   total_hosts: number;
   ssh_hosts: number;

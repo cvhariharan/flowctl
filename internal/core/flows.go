@@ -688,6 +688,37 @@ func (c *Core) GetAllExecutionSummaryPaginated(ctx context.Context, namespaceID 
 	return m, pageCount, totalCount, nil
 }
 
+func (c *Core) GetExecutionStats(ctx context.Context, namespaceID string, callerID string, from, to time.Time) (models.ExecutionStats, error) {
+	namespaceUUID, err := uuid.Parse(namespaceID)
+	if err != nil {
+		return models.ExecutionStats{}, fmt.Errorf("invalid namespace UUID: %w", err)
+	}
+
+	callerUUID, err := uuid.Parse(callerID)
+	if err != nil {
+		return models.ExecutionStats{}, fmt.Errorf("invalid caller UUID: %w", err)
+	}
+
+	s, err := c.store.GetExecutionStats(ctx, repo.GetExecutionStatsParams{
+		NamespaceUuid: namespaceUUID,
+		UserUuid:      callerUUID,
+		FromTime:      from,
+		ToTime:        to,
+	})
+	if err != nil {
+		return models.ExecutionStats{}, fmt.Errorf("could not get execution stats: %w", err)
+	}
+
+	return models.ExecutionStats{
+		Completed:       s.Completed,
+		Errored:         s.Errored,
+		Cancelled:       s.Cancelled,
+		Running:         s.Running,
+		Pending:         s.Pending,
+		PendingApproval: s.PendingApproval,
+	}, nil
+}
+
 func (c *Core) GetExecutionSummaryByExecID(ctx context.Context, execID string, namespaceID string) (models.ExecutionSummary, error) {
 	namespaceUUID, err := uuid.Parse(namespaceID)
 	if err != nil {
