@@ -652,12 +652,19 @@ func (c *Core) GetAllExecutionSummaryPaginated(ctx context.Context, namespaceID 
 		return nil, 0, 0, fmt.Errorf("invalid caller UUID: %w", err)
 	}
 
+	prefixes, allPrefixes, err := c.getUserPrefixAccess(ctx, callerID, namespaceID)
+	if err != nil {
+		return nil, 0, 0, fmt.Errorf("could not get user prefix access: %w", err)
+	}
+
 	execs, err := c.store.SearchExecutionsPaginated(ctx, repo.SearchExecutionsPaginatedParams{
-		Uuid:    namespaceUUID,
-		Column2: filter,
-		Limit:   int32(limit),
-		Offset:  int32(offset),
-		Uuid_2:  callerUUID,
+		NamespaceUuid: namespaceUUID,
+		UserUuid:      callerUUID,
+		AllPrefixes:   allPrefixes,
+		Prefixes:      prefixes,
+		Filter:        filter,
+		PageLimit:     int32(limit),
+		PageOffset:    int32(offset),
 	})
 	if err != nil {
 		return nil, 0, 0, fmt.Errorf("could not get all paginated executions: %w", err)
@@ -699,9 +706,16 @@ func (c *Core) GetExecutionStats(ctx context.Context, namespaceID string, caller
 		return models.ExecutionStats{}, fmt.Errorf("invalid caller UUID: %w", err)
 	}
 
+	prefixes, allPrefixes, err := c.getUserPrefixAccess(ctx, callerID, namespaceID)
+	if err != nil {
+		return models.ExecutionStats{}, fmt.Errorf("could not get user prefix access: %w", err)
+	}
+
 	s, err := c.store.GetExecutionStats(ctx, repo.GetExecutionStatsParams{
 		NamespaceUuid: namespaceUUID,
 		UserUuid:      callerUUID,
+		AllPrefixes:   allPrefixes,
+		Prefixes:      prefixes,
 		FromTime:      from,
 		ToTime:        to,
 	})

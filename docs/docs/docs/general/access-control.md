@@ -17,7 +17,7 @@ Flowctl has two levels of user roles:
 
 2. **Namespace Roles** - Applied within specific namespaces
    - **User**: Can view and execute flows, can only see their own executions
-   - **Operator**: Everything a User can do, plus view all executions and view flow configurations
+   - **Operator**: Everything a User can do, plus view all executions of the flows they can access and view flow configurations
    - **Reviewer**: Can view flows, executions, and approve flow actions
    - **Admin**: Full control over namespace resources
 
@@ -62,17 +62,23 @@ The **User** role is the most restrictive namespace role, suitable for team memb
 
 ### Operator Role
 
-The **Operator** role inherits all User permissions and adds visibility into all executions and flow configurations. Suitable for team members who need operational oversight without the ability to approve or modify flows.
+The **Operator** role inherits all User permissions and adds visibility into all executions and flow configurations of the flows they can access. Suitable for team members who need operational oversight without the ability to approve or modify flows.
 
 **Permissions:**
 
 - ✓ All User role permissions
-- ✓ View all executions (not restricted to own)
+- ✓ View all executions of accessible flows (not restricted to own)
 - ✓ View flow configurations (read-only)
 - ✗ Create, update, or delete flows
 - ✗ Approve flow actions
 - ✗ Manage nodes, credentials, or secrets
 - ✗ Manage namespace members
+
+!!! note
+      Users and Operators can only access ungrouped flows by default. An admin
+      grants them access to a flow group from the member's edit dialog. Flows in
+      groups they have not been granted are hidden, and so are those flows'
+      executions, logs and stats.
 
 ### Reviewer Role
 
@@ -119,7 +125,7 @@ Here's a complete breakdown of what each namespace role can do:
 | Delete             | ✗       | ✗        | ✗        | ✓     |
 | Execute            | ✓       | ✓        | ✓        | ✓     |
 | **Executions**     |
-| View               | Own only| ✓        | ✓        | ✓     |
+| View               | Own only| Accessible flows | ✓ | ✓     |
 | **Approvals**      |
 | View               | ✗       | ✗        | ✓        | ✓     |
 | Approve/Reject     | ✗       | ✗        | ✓        | ✓     |

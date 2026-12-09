@@ -216,7 +216,7 @@
           bind:value={memberForm.role}
           options={[
             { value: 'user', label: 'User - Can view and trigger flows' },
-            { value: 'operator', label: 'Operator - Can view and trigger accessible flows and see all executions' },
+            { value: 'operator', label: 'Operator - Can view and trigger accessible flows and see all executions of those flows' },
             { value: 'reviewer', label: 'Reviewer - Can approve flows and view all content' },
             { value: 'admin', label: 'Admin - Full access to namespace management' }
           ]}

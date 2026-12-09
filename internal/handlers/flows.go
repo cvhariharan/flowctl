@@ -338,12 +338,8 @@ func (h *Handler) HandleGetExecutionSummary(c echo.Context) error {
 		return wrapError(ErrForbidden, "could not get user info", err, nil)
 	}
 
-	restricted, err := h.isUserOnly(c.Request().Context(), userInfo.ID, namespace)
-	if err != nil {
-		return wrapError(ErrOperationFailed, "could not determine user role", err, nil)
-	}
-	if restricted && execSummary.TriggeredByID != userInfo.ID {
-		return wrapError(ErrForbidden, "insufficient permissions", nil, nil)
+	if err := h.authorizeExecutionView(c.Request().Context(), userInfo.ID, namespace, execSummary); err != nil {
+		return err
 	}
 
 	response := coreExecutionSummaryToExecutionSummary(execSummary)
@@ -864,12 +860,8 @@ func (h *Handler) HandleCancelExecution(c echo.Context) error {
 		return wrapError(ErrForbidden, "could not get user info", err, nil)
 	}
 
-	restricted, err := h.isUserOnly(c.Request().Context(), cancelUser.ID, namespace)
-	if err != nil {
-		return wrapError(ErrOperationFailed, "could not determine user role", err, nil)
-	}
-	if restricted && execSummary.TriggeredByID != cancelUser.ID {
-		return wrapError(ErrForbidden, "insufficient permissions", nil, nil)
+	if err := h.authorizeExecutionView(c.Request().Context(), cancelUser.ID, namespace, execSummary); err != nil {
+		return err
 	}
 
 	err = h.co.CancelFlowExecution(c.Request().Context(), execID, namespace)
@@ -914,12 +906,8 @@ func (h *Handler) HandleRetryExecution(c echo.Context) error {
 		return wrapError(ErrResourceNotFound, "execution not found", err, nil)
 	}
 
-	restricted, err := h.isUserOnly(c.Request().Context(), user.ID, namespace)
-	if err != nil {
-		return wrapError(ErrOperationFailed, "could not determine user role", err, nil)
-	}
-	if restricted && execSummary.TriggeredByID != user.ID {
-		return wrapError(ErrForbidden, "insufficient permissions", nil, nil)
+	if err := h.authorizeExecutionView(c.Request().Context(), user.ID, namespace, execSummary); err != nil {
+		return err
 	}
 
 	if req.FromAction == "" {
@@ -945,6 +933,30 @@ var namespaceRoleWeight = map[models.NamespaceRole]int{
 	models.NamespaceRoleOperator: 2,
 	models.NamespaceRoleReviewer: 3,
 	models.NamespaceRoleAdmin:    4,
+}
+
+func (h *Handler) authorizeExecutionView(ctx context.Context, userID, namespaceID string, exec models.ExecutionSummary) error {
+	restricted, err := h.isUserOnly(ctx, userID, namespaceID)
+	if err != nil {
+		return wrapError(ErrOperationFailed, "could not determine user role", err, nil)
+	}
+	if restricted && exec.TriggeredByID != userID {
+		return wrapError(ErrForbidden, "insufficient permissions", nil, nil)
+	}
+
+	flow, err := h.co.GetFlowByID(exec.FlowID, namespaceID)
+	if err != nil {
+		return wrapError(ErrResourceNotFound, "flow not found", err, nil)
+	}
+
+	allowed, err := h.co.CheckPermission(ctx, userID, core.FlowDomain(namespaceID, flow.Meta.Prefix), models.ResourceFlow, models.RBACActionView)
+	if err != nil {
+		return wrapError(ErrOperationFailed, "could not check permissions", err, nil)
+	}
+	if !allowed {
+		return wrapError(ErrForbidden, "insufficient permissions", nil, nil)
+	}
+	return nil
 }
 
 // isUserOnly returns true if the caller's effective namespace role is user.

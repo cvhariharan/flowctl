@@ -80,12 +80,8 @@ func (h *Handler) authorizeExecutionAccess(c echo.Context) (models.ExecutionSumm
 		return models.ExecutionSummary{}, wrapError(ErrForbidden, "could not get user info", err, nil)
 	}
 
-	restricted, err := h.isUserOnly(c.Request().Context(), user.ID, namespace)
-	if err != nil {
-		return models.ExecutionSummary{}, wrapError(ErrOperationFailed, "could not determine user role", err, nil)
-	}
-	if restricted && execSummary.TriggeredByID != user.ID {
-		return models.ExecutionSummary{}, wrapError(ErrForbidden, "insufficient permissions", nil, nil)
+	if err := h.authorizeExecutionView(c.Request().Context(), user.ID, namespace, execSummary); err != nil {
+		return models.ExecutionSummary{}, err
 	}
 
 	return execSummary, nil

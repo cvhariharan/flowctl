@@ -255,20 +255,20 @@ SELECT p.*, pc.page_count, t.total_count FROM paged p, page_count pc, total t;
 
 -- name: SearchExecutionsPaginated :many
 WITH namespace_lookup AS (
-    SELECT id FROM namespaces WHERE namespaces.uuid = $1
+    SELECT id FROM namespaces WHERE namespaces.uuid = sqlc.arg(namespace_uuid)
+), caller AS (
+    SELECT id, role FROM users WHERE users.uuid = sqlc.arg(user_uuid)
 ), user_namespaces AS (
-    SELECT n.uuid, n.name, nm.role
-    FROM namespaces n
-    JOIN namespace_members nm ON n.id = nm.namespace_id
-    JOIN users u ON nm.user_id = u.id
-    WHERE u.uuid = $5 AND n.uuid = $1
+    SELECT nm.role
+    FROM namespace_members nm
+    WHERE nm.namespace_id = (SELECT id FROM namespace_lookup)
+      AND nm.user_id = (SELECT id FROM caller)
     UNION
-    SELECT DISTINCT n.uuid, n.name, nm.role
-    FROM namespaces n
-    JOIN namespace_members nm ON n.id = nm.namespace_id
-    JOIN groups g ON nm.group_id = g.id
-    JOIN group_memberships gm ON g.id = gm.group_id
-    WHERE gm.user_id = (SELECT id FROM users WHERE users.uuid = $5) AND n.uuid = $1
+    SELECT nm.role
+    FROM namespace_members nm
+    JOIN group_memberships gm ON nm.group_id = gm.group_id
+    WHERE nm.namespace_id = (SELECT id FROM namespace_lookup)
+      AND gm.user_id = (SELECT id FROM caller)
 ), filtered AS (
     SELECT el.*, u.name, u.username, u.uuid AS triggered_by_uuid,
            CONCAT(u.name, ' <', u.username, '>')::TEXT AS triggered_by_name,
@@ -276,23 +276,32 @@ WITH namespace_lookup AS (
     FROM executions el
     JOIN flows f ON el.flow_id = f.id
     JOIN users u ON el.triggered_by = u.id
+    LEFT JOIN flow_prefixes fp ON f.prefix_id = fp.id
     WHERE f.namespace_id = (SELECT id FROM namespace_lookup)
       AND f.is_active = TRUE
       AND (el.scheduled_at IS NULL OR el.scheduled_at <= NOW())
       AND (
-        el.triggered_by = (SELECT id FROM users WHERE users.uuid = $5)
-        OR EXISTS (SELECT id FROM users WHERE users.uuid = $5 AND users.role = 'superuser')
-        OR EXISTS (SELECT uuid FROM user_namespaces WHERE role IN ('admin', 'reviewer', 'operator'))
+        el.triggered_by = (SELECT id FROM caller)
+        OR EXISTS (SELECT 1 FROM caller WHERE role = 'superuser')
+        OR EXISTS (SELECT 1 FROM user_namespaces WHERE role IN ('admin', 'reviewer', 'operator'))
       )
-      AND ($2 = '' OR f.name ILIKE '%' || $2 || '%' OR f.slug ILIKE '%' || $2 || '%'
-        OR el.exec_id ILIKE '%' || $2 || '%' OR u.name ILIKE '%' || $2 || '%'
-        OR u.username ILIKE '%' || $2 || '%')
+      AND (
+        sqlc.arg(all_prefixes)::bool
+        OR f.prefix_id IS NULL
+        OR fp.name = ANY(sqlc.arg(prefixes)::text[])
+      )
+      AND (sqlc.arg(filter)::text = ''
+        OR f.name ILIKE '%' || sqlc.arg(filter)::text || '%'
+        OR f.slug ILIKE '%' || sqlc.arg(filter)::text || '%'
+        OR el.exec_id ILIKE '%' || sqlc.arg(filter)::text || '%'
+        OR u.name ILIKE '%' || sqlc.arg(filter)::text || '%'
+        OR u.username ILIKE '%' || sqlc.arg(filter)::text || '%')
 ), total AS (
     SELECT COUNT(*) AS total_count FROM filtered
 ), paged AS (
-    SELECT * FROM filtered ORDER BY created_at DESC LIMIT $3 OFFSET $4
+    SELECT * FROM filtered ORDER BY created_at DESC LIMIT sqlc.arg(page_limit)::integer OFFSET sqlc.arg(page_offset)::integer
 ), page_count AS (
-    SELECT CEIL(total.total_count::numeric / $3::numeric)::bigint AS page_count FROM total
+    SELECT CEIL(total.total_count::numeric / sqlc.arg(page_limit)::integer)::bigint AS page_count FROM total
 )
 SELECT p.*, pc.page_count, t.total_count FROM paged p, page_count pc, total t;
 
@@ -316,9 +325,15 @@ WITH namespace_lookup AS (
     SELECT el.status
     FROM executions el
     JOIN flows f ON el.flow_id = f.id
+    LEFT JOIN flow_prefixes fp ON f.prefix_id = fp.id
     WHERE el.namespace_id = (SELECT id FROM namespace_lookup)
       AND f.is_active = TRUE
       AND (el.scheduled_at IS NULL OR el.scheduled_at <= NOW())
+      AND (
+        sqlc.arg(all_prefixes)::bool
+        OR f.prefix_id IS NULL
+        OR fp.name = ANY(sqlc.arg(prefixes)::text[])
+      )
       AND COALESCE(el.scheduled_at, el.created_at) >= sqlc.arg(from_time)::timestamptz
       AND COALESCE(el.scheduled_at, el.created_at) < sqlc.arg(to_time)::timestamptz
       AND (

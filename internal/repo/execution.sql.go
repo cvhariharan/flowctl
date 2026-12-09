@@ -716,11 +716,17 @@ WITH namespace_lookup AS (
     SELECT el.status
     FROM executions el
     JOIN flows f ON el.flow_id = f.id
+    LEFT JOIN flow_prefixes fp ON f.prefix_id = fp.id
     WHERE el.namespace_id = (SELECT id FROM namespace_lookup)
       AND f.is_active = TRUE
       AND (el.scheduled_at IS NULL OR el.scheduled_at <= NOW())
-      AND COALESCE(el.scheduled_at, el.created_at) >= $3::timestamptz
-      AND COALESCE(el.scheduled_at, el.created_at) < $4::timestamptz
+      AND (
+        $3::bool
+        OR f.prefix_id IS NULL
+        OR fp.name = ANY($4::text[])
+      )
+      AND COALESCE(el.scheduled_at, el.created_at) >= $5::timestamptz
+      AND COALESCE(el.scheduled_at, el.created_at) < $6::timestamptz
       AND (
         el.triggered_by = (SELECT id FROM caller)
         OR EXISTS (SELECT 1 FROM caller WHERE role = 'superuser')
@@ -740,6 +746,8 @@ FROM filtered
 type GetExecutionStatsParams struct {
 	NamespaceUuid uuid.UUID `db:"namespace_uuid" json:"namespace_uuid"`
 	UserUuid      uuid.UUID `db:"user_uuid" json:"user_uuid"`
+	AllPrefixes   bool      `db:"all_prefixes" json:"all_prefixes"`
+	Prefixes      []string  `db:"prefixes" json:"prefixes"`
 	FromTime      time.Time `db:"from_time" json:"from_time"`
 	ToTime        time.Time `db:"to_time" json:"to_time"`
 }
@@ -757,6 +765,8 @@ func (q *Queries) GetExecutionStats(ctx context.Context, arg GetExecutionStatsPa
 	row := q.db.QueryRowContext(ctx, getExecutionStats,
 		arg.NamespaceUuid,
 		arg.UserUuid,
+		arg.AllPrefixes,
+		pq.Array(arg.Prefixes),
 		arg.FromTime,
 		arg.ToTime,
 	)
@@ -1291,19 +1301,19 @@ func (q *Queries) RequeueExecutionForReset(ctx context.Context, arg RequeueExecu
 const searchExecutionsPaginated = `-- name: SearchExecutionsPaginated :many
 WITH namespace_lookup AS (
     SELECT id FROM namespaces WHERE namespaces.uuid = $1
+), caller AS (
+    SELECT id, role FROM users WHERE users.uuid = $2
 ), user_namespaces AS (
-    SELECT n.uuid, n.name, nm.role
-    FROM namespaces n
-    JOIN namespace_members nm ON n.id = nm.namespace_id
-    JOIN users u ON nm.user_id = u.id
-    WHERE u.uuid = $5 AND n.uuid = $1
+    SELECT nm.role
+    FROM namespace_members nm
+    WHERE nm.namespace_id = (SELECT id FROM namespace_lookup)
+      AND nm.user_id = (SELECT id FROM caller)
     UNION
-    SELECT DISTINCT n.uuid, n.name, nm.role
-    FROM namespaces n
-    JOIN namespace_members nm ON n.id = nm.namespace_id
-    JOIN groups g ON nm.group_id = g.id
-    JOIN group_memberships gm ON g.id = gm.group_id
-    WHERE gm.user_id = (SELECT id FROM users WHERE users.uuid = $5) AND n.uuid = $1
+    SELECT nm.role
+    FROM namespace_members nm
+    JOIN group_memberships gm ON nm.group_id = gm.group_id
+    WHERE nm.namespace_id = (SELECT id FROM namespace_lookup)
+      AND gm.user_id = (SELECT id FROM caller)
 ), filtered AS (
     SELECT el.id, el.exec_id, el.flow_id, el.namespace_id, el.triggered_by, el.trigger_type, el.inputs, el.scheduled_at, el.created_at, el.attempt, el.status, el.error, el.outputs, el.started_at, el.completed_at, el.updated_at, el.schedule_name, el.flow_version_id, u.name, u.username, u.uuid AS triggered_by_uuid,
            CONCAT(u.name, ' <', u.username, '>')::TEXT AS triggered_by_name,
@@ -1311,33 +1321,44 @@ WITH namespace_lookup AS (
     FROM executions el
     JOIN flows f ON el.flow_id = f.id
     JOIN users u ON el.triggered_by = u.id
+    LEFT JOIN flow_prefixes fp ON f.prefix_id = fp.id
     WHERE f.namespace_id = (SELECT id FROM namespace_lookup)
       AND f.is_active = TRUE
       AND (el.scheduled_at IS NULL OR el.scheduled_at <= NOW())
       AND (
-        el.triggered_by = (SELECT id FROM users WHERE users.uuid = $5)
-        OR EXISTS (SELECT id FROM users WHERE users.uuid = $5 AND users.role = 'superuser')
-        OR EXISTS (SELECT uuid FROM user_namespaces WHERE role IN ('admin', 'reviewer', 'operator'))
+        el.triggered_by = (SELECT id FROM caller)
+        OR EXISTS (SELECT 1 FROM caller WHERE role = 'superuser')
+        OR EXISTS (SELECT 1 FROM user_namespaces WHERE role IN ('admin', 'reviewer', 'operator'))
       )
-      AND ($2 = '' OR f.name ILIKE '%' || $2 || '%' OR f.slug ILIKE '%' || $2 || '%'
-        OR el.exec_id ILIKE '%' || $2 || '%' OR u.name ILIKE '%' || $2 || '%'
-        OR u.username ILIKE '%' || $2 || '%')
+      AND (
+        $3::bool
+        OR f.prefix_id IS NULL
+        OR fp.name = ANY($4::text[])
+      )
+      AND ($5::text = ''
+        OR f.name ILIKE '%' || $5::text || '%'
+        OR f.slug ILIKE '%' || $5::text || '%'
+        OR el.exec_id ILIKE '%' || $5::text || '%'
+        OR u.name ILIKE '%' || $5::text || '%'
+        OR u.username ILIKE '%' || $5::text || '%')
 ), total AS (
     SELECT COUNT(*) AS total_count FROM filtered
 ), paged AS (
-    SELECT id, exec_id, flow_id, namespace_id, triggered_by, trigger_type, inputs, scheduled_at, created_at, attempt, status, error, outputs, started_at, completed_at, updated_at, schedule_name, flow_version_id, name, username, triggered_by_uuid, triggered_by_name, flow_name, flow_slug FROM filtered ORDER BY created_at DESC LIMIT $3 OFFSET $4
+    SELECT id, exec_id, flow_id, namespace_id, triggered_by, trigger_type, inputs, scheduled_at, created_at, attempt, status, error, outputs, started_at, completed_at, updated_at, schedule_name, flow_version_id, name, username, triggered_by_uuid, triggered_by_name, flow_name, flow_slug FROM filtered ORDER BY created_at DESC LIMIT $7::integer OFFSET $6::integer
 ), page_count AS (
-    SELECT CEIL(total.total_count::numeric / $3::numeric)::bigint AS page_count FROM total
+    SELECT CEIL(total.total_count::numeric / $7::integer)::bigint AS page_count FROM total
 )
 SELECT p.id, p.exec_id, p.flow_id, p.namespace_id, p.triggered_by, p.trigger_type, p.inputs, p.scheduled_at, p.created_at, p.attempt, p.status, p.error, p.outputs, p.started_at, p.completed_at, p.updated_at, p.schedule_name, p.flow_version_id, p.name, p.username, p.triggered_by_uuid, p.triggered_by_name, p.flow_name, p.flow_slug, pc.page_count, t.total_count FROM paged p, page_count pc, total t
 `
 
 type SearchExecutionsPaginatedParams struct {
-	Uuid    uuid.UUID   `db:"uuid" json:"uuid"`
-	Column2 interface{} `db:"column_2" json:"column_2"`
-	Limit   int32       `db:"limit" json:"limit"`
-	Offset  int32       `db:"offset" json:"offset"`
-	Uuid_2  uuid.UUID   `db:"uuid_2" json:"uuid_2"`
+	NamespaceUuid uuid.UUID `db:"namespace_uuid" json:"namespace_uuid"`
+	UserUuid      uuid.UUID `db:"user_uuid" json:"user_uuid"`
+	AllPrefixes   bool      `db:"all_prefixes" json:"all_prefixes"`
+	Prefixes      []string  `db:"prefixes" json:"prefixes"`
+	Filter        string    `db:"filter" json:"filter"`
+	PageOffset    int32     `db:"page_offset" json:"page_offset"`
+	PageLimit     int32     `db:"page_limit" json:"page_limit"`
 }
 
 type SearchExecutionsPaginatedRow struct {
@@ -1371,11 +1392,13 @@ type SearchExecutionsPaginatedRow struct {
 
 func (q *Queries) SearchExecutionsPaginated(ctx context.Context, arg SearchExecutionsPaginatedParams) ([]SearchExecutionsPaginatedRow, error) {
 	rows, err := q.db.QueryContext(ctx, searchExecutionsPaginated,
-		arg.Uuid,
-		arg.Column2,
-		arg.Limit,
-		arg.Offset,
-		arg.Uuid_2,
+		arg.NamespaceUuid,
+		arg.UserUuid,
+		arg.AllPrefixes,
+		pq.Array(arg.Prefixes),
+		arg.Filter,
+		arg.PageOffset,
+		arg.PageLimit,
 	)
 	if err != nil {
 		return nil, err
