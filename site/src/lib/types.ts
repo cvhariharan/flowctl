@@ -404,6 +404,12 @@ export interface PaginateRequest {
   count_per_page?: number;
 }
 
+export interface ExecutionsListRequest extends PaginateRequest {
+  status?: ExecutionStatus[];
+  from?: string;
+  to?: string;
+}
+
 export interface ApprovalPaginateRequest extends PaginateRequest {
   status?: "pending" | "approved" | "rejected" | "";
 }

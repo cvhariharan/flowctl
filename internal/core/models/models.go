@@ -191,6 +191,13 @@ type ExecutionSummary struct {
 	ActionStates    map[string]execstate.ActionState
 }
 
+type ExecutionListFilter struct {
+	Query    string
+	Statuses []string
+	From     time.Time
+	To       time.Time
+}
+
 type ExecutionStats struct {
 	Completed       int64
 	Errored         int64

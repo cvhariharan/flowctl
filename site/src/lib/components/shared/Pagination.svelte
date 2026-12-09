@@ -57,6 +57,7 @@
       <menu class="buttons">
         <li>
           <button
+            type="button"
             onclick={() => handlePageChange(currentPage - 1)}
             disabled={isPreviousDisabled}
             class="outline small"
@@ -68,6 +69,7 @@
         {#each visiblePages as page}
           <li>
             <button
+            type="button"
               onclick={() => handlePageChange(page)}
               disabled={disabled || loading}
               class={page === currentPage ? 'small' : 'outline small'}
@@ -80,6 +82,7 @@
 
         <li>
           <button
+            type="button"
             onclick={() => handlePageChange(currentPage + 1)}
             disabled={isNextDisabled}
             class="outline small"

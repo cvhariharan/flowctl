@@ -221,6 +221,15 @@ type NodesPaginateResponse struct {
 	TotalCount int64      `json:"total_count"`
 }
 
+type ExecutionsPaginateRequest struct {
+	Filter   string   `query:"filter"`
+	Page     int      `query:"page"`
+	Count    int      `query:"count_per_page"`
+	Statuses []string `query:"status" validate:"dive,oneof=cancelled completed errored pending pending_approval running"`
+	From     string   `query:"from"`
+	To       string   `query:"to"`
+}
+
 type ExecutionStatsRequest struct {
 	From string `query:"from"`
 	To   string `query:"to"`

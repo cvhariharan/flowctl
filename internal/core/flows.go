@@ -641,7 +641,7 @@ func (c *Core) GetExecutionSummaryPaginated(ctx context.Context, f models.Flow, 
 	return m, pageCount, totalCount, nil
 }
 
-func (c *Core) GetAllExecutionSummaryPaginated(ctx context.Context, namespaceID string, callerID string, filter string, limit, offset int) ([]models.ExecutionSummary, int64, int64, error) {
+func (c *Core) GetAllExecutionSummaryPaginated(ctx context.Context, namespaceID string, callerID string, filter models.ExecutionListFilter, limit, offset int) ([]models.ExecutionSummary, int64, int64, error) {
 	namespaceUUID, err := uuid.Parse(namespaceID)
 	if err != nil {
 		return nil, 0, 0, fmt.Errorf("invalid namespace UUID: %w", err)
@@ -662,7 +662,10 @@ func (c *Core) GetAllExecutionSummaryPaginated(ctx context.Context, namespaceID 
 		UserUuid:      callerUUID,
 		AllPrefixes:   allPrefixes,
 		Prefixes:      prefixes,
-		Filter:        filter,
+		Statuses:      filter.Statuses,
+		FromTime:      sql.NullTime{Time: filter.From, Valid: !filter.From.IsZero()},
+		ToTime:        sql.NullTime{Time: filter.To, Valid: !filter.To.IsZero()},
+		Filter:        filter.Query,
 		PageLimit:     int32(limit),
 		PageOffset:    int32(offset),
 	})

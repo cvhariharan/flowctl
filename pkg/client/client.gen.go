@@ -705,6 +705,36 @@ func (e DecideApprovalJSONBodyAction) Valid() bool {
 	}
 }
 
+// Defines values for ListExecutionsParamsStatus.
+const (
+	Cancelled       ListExecutionsParamsStatus = "cancelled"
+	Completed       ListExecutionsParamsStatus = "completed"
+	Errored         ListExecutionsParamsStatus = "errored"
+	Pending         ListExecutionsParamsStatus = "pending"
+	PendingApproval ListExecutionsParamsStatus = "pending_approval"
+	Running         ListExecutionsParamsStatus = "running"
+)
+
+// Valid indicates whether the value is a known member of the ListExecutionsParamsStatus enum.
+func (e ListExecutionsParamsStatus) Valid() bool {
+	switch e {
+	case Cancelled:
+		return true
+	case Completed:
+		return true
+	case Errored:
+		return true
+	case Pending:
+		return true
+	case PendingApproval:
+		return true
+	case Running:
+		return true
+	default:
+		return false
+	}
+}
+
 // APIToken defines model for APIToken.
 type APIToken struct {
 	// Access `read_only` tokens can only make `GET` requests (plus
@@ -862,6 +892,16 @@ type Error struct {
 
 // ErrorCode Stable machine code.
 type ErrorCode string
+
+// ExecutionStatsResp defines model for ExecutionStatsResp.
+type ExecutionStatsResp struct {
+	Cancelled       *int64 `json:"cancelled,omitempty"`
+	Completed       *int64 `json:"completed,omitempty"`
+	Errored         *int64 `json:"errored,omitempty"`
+	Pending         *int64 `json:"pending,omitempty"`
+	PendingApproval *int64 `json:"pending_approval,omitempty"`
+	Running         *int64 `json:"running,omitempty"`
+}
 
 // ExecutionStatus defines model for ExecutionStatus.
 type ExecutionStatus string
@@ -1660,6 +1700,24 @@ type ListExecutionsParams struct {
 	// Page 1-based page number; `0` means the first page.
 	Page         *Page         `form:"page,omitempty" json:"page,omitempty"`
 	CountPerPage *CountPerPage `form:"count_per_page,omitempty" json:"count_per_page,omitempty"`
+
+	// Status Only executions in these statuses. Repeat to match several.
+	Status *[]ListExecutionsParamsStatus `form:"status,omitempty" json:"status,omitempty"`
+
+	// From Only executions scheduled or created at or after this time.
+	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
+
+	// To Only executions scheduled or created before this time.
+	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
+}
+
+// ListExecutionsParamsStatus defines parameters for ListExecutions.
+type ListExecutionsParamsStatus string
+
+// GetExecutionStatsParams defines parameters for GetExecutionStats.
+type GetExecutionStatsParams struct {
+	From time.Time `form:"from" json:"from"`
+	To   time.Time `form:"to" json:"to"`
 }
 
 // ListFlowExecutionsParams defines parameters for ListFlowExecutions.
@@ -2062,6 +2120,9 @@ type ClientInterface interface {
 
 	// ListExecutions request
 	ListExecutions(ctx context.Context, namespace NamespacePath, params *ListExecutionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetExecutionStats request
+	GetExecutionStats(ctx context.Context, namespace NamespacePath, params *GetExecutionStatsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetExecution request
 	GetExecution(ctx context.Context, namespace NamespacePath, execID openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -2892,6 +2953,18 @@ func (c *Client) CreateFlow(ctx context.Context, namespace NamespacePath, body C
 
 func (c *Client) ListExecutions(ctx context.Context, namespace NamespacePath, params *ListExecutionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListExecutionsRequest(c.Server, namespace, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetExecutionStats(ctx context.Context, namespace NamespacePath, params *GetExecutionStatsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetExecutionStatsRequest(c.Server, namespace, params)
 	if err != nil {
 		return nil, err
 	}
@@ -5632,6 +5705,107 @@ func NewListExecutionsRequest(server string, namespace NamespacePath, params *Li
 				}
 			}
 
+		}
+
+		if params.Status != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "status", *params.Status, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.From != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "from", *params.From, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.To != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "to", *params.To, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetExecutionStatsRequest generates requests for GetExecutionStats
+func NewGetExecutionStatsRequest(server string, namespace NamespacePath, params *GetExecutionStatsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "namespace", namespace, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/%s/flows/executions/stats", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "from", params.From, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "to", params.To, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
 		}
 
 		if encoded := queryValues.Encode(); encoded != "" {
@@ -8771,6 +8945,9 @@ type ClientWithResponsesInterface interface {
 	// ListExecutionsWithResponse request
 	ListExecutionsWithResponse(ctx context.Context, namespace NamespacePath, params *ListExecutionsParams, reqEditors ...RequestEditorFn) (*ListExecutionsResponse, error)
 
+	// GetExecutionStatsWithResponse request
+	GetExecutionStatsWithResponse(ctx context.Context, namespace NamespacePath, params *GetExecutionStatsParams, reqEditors ...RequestEditorFn) (*GetExecutionStatsResponse, error)
+
 	// GetExecutionWithResponse request
 	GetExecutionWithResponse(ctx context.Context, namespace NamespacePath, execID openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetExecutionResponse, error)
 
@@ -10162,6 +10339,37 @@ func (r ListExecutionsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListExecutionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetExecutionStatsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *ExecutionStatsResp
+	JSON400      *BadRequest
+}
+
+// Status returns HTTPResponse.Status
+func (r GetExecutionStatsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetExecutionStatsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetExecutionStatsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -12437,6 +12645,15 @@ func (c *ClientWithResponses) ListExecutionsWithResponse(ctx context.Context, na
 	return ParseListExecutionsResponse(rsp)
 }
 
+// GetExecutionStatsWithResponse request returning *GetExecutionStatsResponse
+func (c *ClientWithResponses) GetExecutionStatsWithResponse(ctx context.Context, namespace NamespacePath, params *GetExecutionStatsParams, reqEditors ...RequestEditorFn) (*GetExecutionStatsResponse, error) {
+	rsp, err := c.GetExecutionStats(ctx, namespace, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetExecutionStatsResponse(rsp)
+}
+
 // GetExecutionWithResponse request returning *GetExecutionResponse
 func (c *ClientWithResponses) GetExecutionWithResponse(ctx context.Context, namespace NamespacePath, execID openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetExecutionResponse, error) {
 	rsp, err := c.GetExecution(ctx, namespace, execID, reqEditors...)
@@ -14193,6 +14410,39 @@ func ParseListExecutionsResponse(rsp *http.Response) (*ListExecutionsResponse, e
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetExecutionStatsResponse parses an HTTP response from a GetExecutionStatsWithResponse call
+func ParseGetExecutionStatsResponse(rsp *http.Response) (*GetExecutionStatsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetExecutionStatsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ExecutionStatsResp
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
 
 	}
 

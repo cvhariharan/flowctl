@@ -1335,30 +1335,39 @@ WITH namespace_lookup AS (
         OR f.prefix_id IS NULL
         OR fp.name = ANY($4::text[])
       )
-      AND ($5::text = ''
-        OR f.name ILIKE '%' || $5::text || '%'
-        OR f.slug ILIKE '%' || $5::text || '%'
-        OR el.exec_id ILIKE '%' || $5::text || '%'
-        OR u.name ILIKE '%' || $5::text || '%'
-        OR u.username ILIKE '%' || $5::text || '%')
+      AND (
+        COALESCE(cardinality($5::text[]), 0) = 0
+        OR el.status::text = ANY($5::text[])
+      )
+      AND ($6::timestamptz IS NULL OR COALESCE(el.scheduled_at, el.created_at) >= $6::timestamptz)
+      AND ($7::timestamptz IS NULL OR COALESCE(el.scheduled_at, el.created_at) < $7::timestamptz)
+      AND ($8::text = ''
+        OR f.name ILIKE '%' || $8::text || '%'
+        OR f.slug ILIKE '%' || $8::text || '%'
+        OR el.exec_id ILIKE '%' || $8::text || '%'
+        OR u.name ILIKE '%' || $8::text || '%'
+        OR u.username ILIKE '%' || $8::text || '%')
 ), total AS (
     SELECT COUNT(*) AS total_count FROM filtered
 ), paged AS (
-    SELECT id, exec_id, flow_id, namespace_id, triggered_by, trigger_type, inputs, scheduled_at, created_at, attempt, status, error, outputs, started_at, completed_at, updated_at, schedule_name, flow_version_id, name, username, triggered_by_uuid, triggered_by_name, flow_name, flow_slug FROM filtered ORDER BY created_at DESC LIMIT $7::integer OFFSET $6::integer
+    SELECT id, exec_id, flow_id, namespace_id, triggered_by, trigger_type, inputs, scheduled_at, created_at, attempt, status, error, outputs, started_at, completed_at, updated_at, schedule_name, flow_version_id, name, username, triggered_by_uuid, triggered_by_name, flow_name, flow_slug FROM filtered ORDER BY created_at DESC LIMIT $10::integer OFFSET $9::integer
 ), page_count AS (
-    SELECT CEIL(total.total_count::numeric / $7::integer)::bigint AS page_count FROM total
+    SELECT CEIL(total.total_count::numeric / $10::integer)::bigint AS page_count FROM total
 )
 SELECT p.id, p.exec_id, p.flow_id, p.namespace_id, p.triggered_by, p.trigger_type, p.inputs, p.scheduled_at, p.created_at, p.attempt, p.status, p.error, p.outputs, p.started_at, p.completed_at, p.updated_at, p.schedule_name, p.flow_version_id, p.name, p.username, p.triggered_by_uuid, p.triggered_by_name, p.flow_name, p.flow_slug, pc.page_count, t.total_count FROM paged p, page_count pc, total t
 `
 
 type SearchExecutionsPaginatedParams struct {
-	NamespaceUuid uuid.UUID `db:"namespace_uuid" json:"namespace_uuid"`
-	UserUuid      uuid.UUID `db:"user_uuid" json:"user_uuid"`
-	AllPrefixes   bool      `db:"all_prefixes" json:"all_prefixes"`
-	Prefixes      []string  `db:"prefixes" json:"prefixes"`
-	Filter        string    `db:"filter" json:"filter"`
-	PageOffset    int32     `db:"page_offset" json:"page_offset"`
-	PageLimit     int32     `db:"page_limit" json:"page_limit"`
+	NamespaceUuid uuid.UUID    `db:"namespace_uuid" json:"namespace_uuid"`
+	UserUuid      uuid.UUID    `db:"user_uuid" json:"user_uuid"`
+	AllPrefixes   bool         `db:"all_prefixes" json:"all_prefixes"`
+	Prefixes      []string     `db:"prefixes" json:"prefixes"`
+	Statuses      []string     `db:"statuses" json:"statuses"`
+	FromTime      sql.NullTime `db:"from_time" json:"from_time"`
+	ToTime        sql.NullTime `db:"to_time" json:"to_time"`
+	Filter        string       `db:"filter" json:"filter"`
+	PageOffset    int32        `db:"page_offset" json:"page_offset"`
+	PageLimit     int32        `db:"page_limit" json:"page_limit"`
 }
 
 type SearchExecutionsPaginatedRow struct {
@@ -1396,6 +1405,9 @@ func (q *Queries) SearchExecutionsPaginated(ctx context.Context, arg SearchExecu
 		arg.UserUuid,
 		arg.AllPrefixes,
 		pq.Array(arg.Prefixes),
+		pq.Array(arg.Statuses),
+		arg.FromTime,
+		arg.ToTime,
 		arg.Filter,
 		arg.PageOffset,
 		arg.PageLimit,

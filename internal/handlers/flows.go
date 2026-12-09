@@ -407,9 +407,12 @@ func (h *Handler) HandleAllExecutionsPagination(c echo.Context) error {
 		return wrapError(ErrRequiredFieldMissing, "could not get namespace", nil, nil)
 	}
 
-	var req PaginateRequest
+	var req ExecutionsPaginateRequest
 	if err := c.Bind(&req); err != nil {
 		return wrapError(ErrInvalidInput, "invalid request", err, nil)
+	}
+	if err := h.validate.Struct(req); err != nil {
+		return wrapError(ErrValidationFailed, fmt.Sprintf("request validation failed: %s", formatValidationErrors(err)), err, nil)
 	}
 
 	if req.Page < 0 || req.Count < 0 {
@@ -424,12 +427,31 @@ func (h *Handler) HandleAllExecutionsPagination(c echo.Context) error {
 		req.Count = CountPerPage
 	}
 
+	filter := models.ExecutionListFilter{Query: req.Filter, Statuses: req.Statuses}
+	if req.From != "" {
+		from, err := parseTimeParam("from", req.From)
+		if err != nil {
+			return err
+		}
+		filter.From = from
+	}
+	if req.To != "" {
+		to, err := parseTimeParam("to", req.To)
+		if err != nil {
+			return err
+		}
+		filter.To = to
+	}
+	if !filter.From.IsZero() && !filter.To.IsZero() && !filter.From.Before(filter.To) {
+		return wrapError(ErrInvalidInput, "from must be before to", fmt.Errorf("invalid time range"), nil)
+	}
+
 	userInfo, err := h.getUserInfo(c)
 	if err != nil {
 		return wrapError(ErrForbidden, "could not get user info", err, nil)
 	}
 
-	executions, pageCount, totalCount, err := h.co.GetAllExecutionSummaryPaginated(c.Request().Context(), namespace, userInfo.ID, req.Filter, req.Count, req.Count*req.Page)
+	executions, pageCount, totalCount, err := h.co.GetAllExecutionSummaryPaginated(c.Request().Context(), namespace, userInfo.ID, filter, req.Count, req.Count*req.Page)
 	if err != nil {
 		return wrapError(ErrOperationFailed, "could not get all paginated executions", err, nil)
 	}
@@ -457,16 +479,19 @@ func (h *Handler) HandleGetExecutionStats(c echo.Context) error {
 		return wrapError(ErrInvalidInput, "invalid request", err, nil)
 	}
 
-	from, err := time.Parse(time.RFC3339, req.From)
+	from, err := parseTimeParam("from", req.From)
 	if err != nil {
-		return wrapError(ErrInvalidInput, "from must be an RFC 3339 timestamp", err, nil)
+		return err
 	}
-	to, err := time.Parse(time.RFC3339, req.To)
+	to, err := parseTimeParam("to", req.To)
 	if err != nil {
-		return wrapError(ErrInvalidInput, "to must be an RFC 3339 timestamp", err, nil)
+		return err
 	}
 	if !from.Before(to) {
 		return wrapError(ErrInvalidInput, "from must be before to", fmt.Errorf("invalid time range"), nil)
+	}
+	if to.Sub(from) > maxExecutionStatsRange {
+		return wrapError(ErrInvalidInput, "time range cannot exceed 31 days", fmt.Errorf("time range too large"), nil)
 	}
 
 	userInfo, err := h.getUserInfo(c)
@@ -487,6 +512,16 @@ func (h *Handler) HandleGetExecutionStats(c echo.Context) error {
 		Pending:         stats.Pending,
 		PendingApproval: stats.PendingApproval,
 	})
+}
+
+const maxExecutionStatsRange = 32 * 24 * time.Hour
+
+func parseTimeParam(name, value string) (time.Time, error) {
+	t, err := time.Parse(time.RFC3339, value)
+	if err != nil {
+		return time.Time{}, wrapError(ErrInvalidInput, name+" must be an RFC 3339 timestamp", err, nil)
+	}
+	return t, nil
 }
 
 func (h *Handler) HandleGetFlowInputs(c echo.Context) error {

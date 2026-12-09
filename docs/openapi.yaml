@@ -847,6 +847,22 @@ paths:
         - $ref: "#/components/parameters/Filter"
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/CountPerPage"
+        - name: status
+          in: query
+          description: Only executions in these statuses. Repeat to match several.
+          style: form
+          explode: true
+          schema:
+            type: array
+            items: { type: string, enum: [cancelled, completed, errored, pending, pending_approval, running] }
+        - name: from
+          in: query
+          description: Only executions scheduled or created at or after this time.
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          description: Only executions scheduled or created before this time.
+          schema: { type: string, format: date-time }
       responses:
         "200":
           description: OK
@@ -863,7 +879,8 @@ paths:
       summary: Execution counts by status for runs in a time range
       description: >-
         Counts executions the caller can see whose scheduled time (or creation
-        time, for unscheduled runs) falls in [from, to).
+        time, for unscheduled runs) falls in [from, to). The range can span at
+        most 31 days.
       parameters:
         - { name: from, in: query, required: true, schema: { type: string, format: date-time } }
         - { name: to, in: query, required: true, schema: { type: string, format: date-time } }

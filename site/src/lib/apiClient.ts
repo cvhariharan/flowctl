@@ -26,6 +26,7 @@ import type {
   NodesPaginateResponse,
   NodeStatsResp,
   ExecutionStatsResp,
+  ExecutionsListRequest,
   NodeImportResp,
   CredentialReq,
   CredentialResp,
@@ -133,7 +134,9 @@ function buildQueryString(params: Record<string, any>): string {
   const searchParams = new URLSearchParams();
 
   Object.entries(params).forEach(([key, value]) => {
-    if (value !== undefined && value !== null && value !== '') {
+    if (Array.isArray(value)) {
+      value.forEach((item) => searchParams.append(key, String(item)));
+    } else if (value !== undefined && value !== null && value !== '') {
       searchParams.append(key, String(value));
     }
   });
@@ -507,7 +510,7 @@ export const apiClient = {
 
   // Executions/History
   executions: {
-    list: (namespace: string, params: PaginateRequest = {}) =>
+    list: (namespace: string, params: ExecutionsListRequest = {}) =>
       baseFetch<ExecutionsPaginateResponse>(`/api/v1/${encodeURIComponent(namespace)}/flows/executions${buildQueryString(params)}`),
     getById: (namespace: string, execId: string) =>
       baseFetch<ExecutionSummary>(`/api/v1/${encodeURIComponent(namespace)}/flows/executions/${execId}`),

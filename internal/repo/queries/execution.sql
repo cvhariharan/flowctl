@@ -290,6 +290,12 @@ WITH namespace_lookup AS (
         OR f.prefix_id IS NULL
         OR fp.name = ANY(sqlc.arg(prefixes)::text[])
       )
+      AND (
+        COALESCE(cardinality(sqlc.arg(statuses)::text[]), 0) = 0
+        OR el.status::text = ANY(sqlc.arg(statuses)::text[])
+      )
+      AND (sqlc.narg(from_time)::timestamptz IS NULL OR COALESCE(el.scheduled_at, el.created_at) >= sqlc.narg(from_time)::timestamptz)
+      AND (sqlc.narg(to_time)::timestamptz IS NULL OR COALESCE(el.scheduled_at, el.created_at) < sqlc.narg(to_time)::timestamptz)
       AND (sqlc.arg(filter)::text = ''
         OR f.name ILIKE '%' || sqlc.arg(filter)::text || '%'
         OR f.slug ILIKE '%' || sqlc.arg(filter)::text || '%'
