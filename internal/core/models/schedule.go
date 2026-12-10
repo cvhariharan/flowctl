@@ -22,3 +22,11 @@ type NextScheduledRun struct {
 	At   time.Time
 	Name string
 }
+
+type LastRun struct {
+	ExecID      string
+	Status      ExecutionStatus
+	CreatedAt   time.Time
+	StartedAt   time.Time
+	CompletedAt time.Time
+}

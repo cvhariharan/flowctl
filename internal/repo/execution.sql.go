@@ -1016,6 +1016,103 @@ func (q *Queries) GetExecutionsByFlowPaginated(ctx context.Context, arg GetExecu
 	return items, nil
 }
 
+const getLastExecutionsByFlowSlugs = `-- name: GetLastExecutionsByFlowSlugs :many
+WITH namespace_lookup AS (
+    SELECT id FROM namespaces WHERE namespaces.uuid = $4
+), caller AS (
+    SELECT id, role FROM users WHERE users.uuid = $5
+), user_namespaces AS (
+    SELECT nm.role
+    FROM namespace_members nm
+    WHERE nm.namespace_id = (SELECT id FROM namespace_lookup)
+      AND nm.user_id = (SELECT id FROM caller)
+    UNION
+    SELECT nm.role
+    FROM namespace_members nm
+    JOIN group_memberships gm ON nm.group_id = gm.group_id
+    WHERE nm.namespace_id = (SELECT id FROM namespace_lookup)
+      AND gm.user_id = (SELECT id FROM caller)
+), sees_all AS (
+    SELECT (
+        EXISTS (SELECT 1 FROM caller WHERE role = 'superuser')
+        OR EXISTS (SELECT 1 FROM user_namespaces WHERE role IN ('admin', 'reviewer', 'operator'))
+    ) AS value
+)
+SELECT f.slug AS flow_slug, le.exec_id, le.status, le.created_at, le.started_at, le.completed_at
+FROM flows f
+LEFT JOIN flow_prefixes fp ON f.prefix_id = fp.id
+JOIN LATERAL (
+    SELECT el.exec_id, el.status, el.created_at, el.started_at, el.completed_at
+    FROM executions el
+    WHERE el.flow_id = f.id
+      AND (el.scheduled_at IS NULL OR el.scheduled_at <= NOW())
+      AND ((SELECT value FROM sees_all) OR el.triggered_by = (SELECT id FROM caller))
+    ORDER BY el.created_at DESC
+    LIMIT 1
+) le ON TRUE
+WHERE f.namespace_id = (SELECT id FROM namespace_lookup)
+  AND f.slug = ANY($1::text[])
+  AND f.is_active = TRUE
+  AND (
+    $2::bool
+    OR f.prefix_id IS NULL
+    OR fp.name = ANY($3::text[])
+  )
+`
+
+type GetLastExecutionsByFlowSlugsParams struct {
+	FlowSlugs     []string  `db:"flow_slugs" json:"flow_slugs"`
+	AllPrefixes   bool      `db:"all_prefixes" json:"all_prefixes"`
+	Prefixes      []string  `db:"prefixes" json:"prefixes"`
+	NamespaceUuid uuid.UUID `db:"namespace_uuid" json:"namespace_uuid"`
+	UserUuid      uuid.UUID `db:"user_uuid" json:"user_uuid"`
+}
+
+type GetLastExecutionsByFlowSlugsRow struct {
+	FlowSlug    string          `db:"flow_slug" json:"flow_slug"`
+	ExecID      string          `db:"exec_id" json:"exec_id"`
+	Status      ExecutionStatus `db:"status" json:"status"`
+	CreatedAt   time.Time       `db:"created_at" json:"created_at"`
+	StartedAt   sql.NullTime    `db:"started_at" json:"started_at"`
+	CompletedAt sql.NullTime    `db:"completed_at" json:"completed_at"`
+}
+
+func (q *Queries) GetLastExecutionsByFlowSlugs(ctx context.Context, arg GetLastExecutionsByFlowSlugsParams) ([]GetLastExecutionsByFlowSlugsRow, error) {
+	rows, err := q.db.QueryContext(ctx, getLastExecutionsByFlowSlugs,
+		pq.Array(arg.FlowSlugs),
+		arg.AllPrefixes,
+		pq.Array(arg.Prefixes),
+		arg.NamespaceUuid,
+		arg.UserUuid,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetLastExecutionsByFlowSlugsRow
+	for rows.Next() {
+		var i GetLastExecutionsByFlowSlugsRow
+		if err := rows.Scan(
+			&i.FlowSlug,
+			&i.ExecID,
+			&i.Status,
+			&i.CreatedAt,
+			&i.StartedAt,
+			&i.CompletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getScheduledExecutionsByFlow = `-- name: GetScheduledExecutionsByFlow :many
 WITH namespace_lookup AS (
     SELECT id FROM namespaces WHERE namespaces.uuid = $2

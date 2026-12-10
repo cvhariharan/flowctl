@@ -115,6 +115,7 @@ type Querier interface {
 	GetGroupByUUID(ctx context.Context, argUuid uuid.UUID) (Group, error)
 	GetGroupByUUIDWithUsers(ctx context.Context, argUuid uuid.UUID) (GroupView, error)
 	GetGroupMembersByName(ctx context.Context, name string) ([]GetGroupMembersByNameRow, error)
+	GetLastExecutionsByFlowSlugs(ctx context.Context, arg GetLastExecutionsByFlowSlugsParams) ([]GetLastExecutionsByFlowSlugsRow, error)
 	GetMemberPrefixes(ctx context.Context, arg GetMemberPrefixesParams) ([]GetMemberPrefixesRow, error)
 	GetNamespaceByName(ctx context.Context, name string) (Namespace, error)
 	GetNamespaceByUUID(ctx context.Context, argUuid uuid.UUID) (Namespace, error)

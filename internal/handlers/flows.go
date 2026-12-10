@@ -291,6 +291,12 @@ func (h *Handler) HandleFlowsPagination(c echo.Context) error {
 	}
 	attachNextRuns(flowItems, nextRuns)
 
+	lastRuns, err := h.co.GetLastRuns(c.Request().Context(), namespace, user.ID, flowSlugs(flowItems))
+	if err != nil {
+		return wrapError(ErrOperationFailed, "could not get last runs", err, nil)
+	}
+	attachLastRuns(flowItems, lastRuns)
+
 	return c.JSON(http.StatusOK, FlowsPaginateResponse{
 		Flows:      flowItems,
 		PageCount:  pageCount,

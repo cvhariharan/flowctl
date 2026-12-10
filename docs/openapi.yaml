@@ -2152,6 +2152,18 @@ components:
           type: string
           maxLength: 150
           description: Name of the schedule that produces next_run. Absent when the schedule is unnamed.
+        last_run:
+          $ref: "#/components/schemas/FlowLastRun"
+    FlowLastRun:
+      type: object
+      description: Most recent execution of the flow visible to the caller. Absent when there is none.
+      required: [exec_id, status, created_at]
+      properties:
+        exec_id: { type: string, format: uuid }
+        status: { $ref: "#/components/schemas/ExecutionStatus" }
+        created_at: { type: string, format: date-time }
+        started_at: { type: string, format: date-time }
+        completed_at: { type: string, format: date-time }
     FlowListResponse:
       type: object
       properties:

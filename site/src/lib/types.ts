@@ -124,6 +124,15 @@ export interface FlowListItem {
   step_count: number;
   next_run?: string;
   next_run_name?: string;
+  last_run?: FlowLastRun;
+}
+
+export interface FlowLastRun {
+  exec_id: string;
+  status: ExecutionStatus;
+  created_at: string;
+  started_at?: string;
+  completed_at?: string;
 }
 
 export interface FlowInput {

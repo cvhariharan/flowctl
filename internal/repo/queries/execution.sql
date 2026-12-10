@@ -412,3 +412,46 @@ SELECT * FROM executions WHERE exec_id = $1;
 UPDATE executions SET status = $2, error = $3, outputs = $4, started_at = $5,
     completed_at = $6, updated_at = NOW()
 WHERE exec_id = $1;
+
+-- name: GetLastExecutionsByFlowSlugs :many
+WITH namespace_lookup AS (
+    SELECT id FROM namespaces WHERE namespaces.uuid = sqlc.arg(namespace_uuid)
+), caller AS (
+    SELECT id, role FROM users WHERE users.uuid = sqlc.arg(user_uuid)
+), user_namespaces AS (
+    SELECT nm.role
+    FROM namespace_members nm
+    WHERE nm.namespace_id = (SELECT id FROM namespace_lookup)
+      AND nm.user_id = (SELECT id FROM caller)
+    UNION
+    SELECT nm.role
+    FROM namespace_members nm
+    JOIN group_memberships gm ON nm.group_id = gm.group_id
+    WHERE nm.namespace_id = (SELECT id FROM namespace_lookup)
+      AND gm.user_id = (SELECT id FROM caller)
+), sees_all AS (
+    SELECT (
+        EXISTS (SELECT 1 FROM caller WHERE role = 'superuser')
+        OR EXISTS (SELECT 1 FROM user_namespaces WHERE role IN ('admin', 'reviewer', 'operator'))
+    ) AS value
+)
+SELECT f.slug AS flow_slug, le.exec_id, le.status, le.created_at, le.started_at, le.completed_at
+FROM flows f
+LEFT JOIN flow_prefixes fp ON f.prefix_id = fp.id
+JOIN LATERAL (
+    SELECT el.exec_id, el.status, el.created_at, el.started_at, el.completed_at
+    FROM executions el
+    WHERE el.flow_id = f.id
+      AND (el.scheduled_at IS NULL OR el.scheduled_at <= NOW())
+      AND ((SELECT value FROM sees_all) OR el.triggered_by = (SELECT id FROM caller))
+    ORDER BY el.created_at DESC
+    LIMIT 1
+) le ON TRUE
+WHERE f.namespace_id = (SELECT id FROM namespace_lookup)
+  AND f.slug = ANY(sqlc.arg(flow_slugs)::text[])
+  AND f.is_active = TRUE
+  AND (
+    sqlc.arg(all_prefixes)::bool
+    OR f.prefix_id IS NULL
+    OR fp.name = ANY(sqlc.arg(prefixes)::text[])
+  );

@@ -53,6 +53,11 @@ func (h *Handler) HandleGetFlowGroup(c echo.Context) error {
 		return wrapError(ErrRequiredFieldMissing, "group name cannot be empty", nil, nil)
 	}
 
+	user, err := h.getUserInfo(c)
+	if err != nil {
+		return wrapError(ErrAuthenticationFailed, "could not get user details", err, nil)
+	}
+
 	flows, err := h.co.GetFlowsByPrefix(c.Request().Context(), namespace, group)
 	if err != nil {
 		return wrapError(ErrOperationFailed, "could not get flows for group", err, nil)
@@ -68,6 +73,12 @@ func (h *Handler) HandleGetFlowGroup(c echo.Context) error {
 		return wrapError(ErrOperationFailed, "could not get next scheduled runs", err, nil)
 	}
 	attachNextRuns(flowItems, nextRuns)
+
+	lastRuns, err := h.co.GetLastRuns(c.Request().Context(), namespace, user.ID, flowSlugs(flowItems))
+	if err != nil {
+		return wrapError(ErrOperationFailed, "could not get last runs", err, nil)
+	}
+	attachLastRuns(flowItems, lastRuns)
 
 	return c.JSON(http.StatusOK, FlowListResponse{Flows: flowItems})
 }

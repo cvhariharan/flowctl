@@ -1473,6 +1473,51 @@ func (c *Core) GetNextScheduledRuns(ctx context.Context, namespaceID string, flo
 	return nextRuns, nil
 }
 
+func (c *Core) GetLastRuns(ctx context.Context, namespaceID, callerID string, flowSlugs []string) (map[string]models.LastRun, error) {
+	if len(flowSlugs) == 0 {
+		return map[string]models.LastRun{}, nil
+	}
+
+	namespaceUUID, err := uuid.Parse(namespaceID)
+	if err != nil {
+		return nil, fmt.Errorf("invalid namespace UUID: %w", err)
+	}
+
+	callerUUID, err := uuid.Parse(callerID)
+	if err != nil {
+		return nil, fmt.Errorf("invalid caller UUID: %w", err)
+	}
+
+	prefixes, allPrefixes, err := c.getUserPrefixAccess(ctx, callerID, namespaceID)
+	if err != nil {
+		return nil, fmt.Errorf("could not get user prefix access: %w", err)
+	}
+
+	rows, err := c.store.GetLastExecutionsByFlowSlugs(ctx, repo.GetLastExecutionsByFlowSlugsParams{
+		NamespaceUuid: namespaceUUID,
+		UserUuid:      callerUUID,
+		AllPrefixes:   allPrefixes,
+		Prefixes:      prefixes,
+		FlowSlugs:     flowSlugs,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("could not get last executions for namespace %s: %w", namespaceID, err)
+	}
+
+	lastRuns := make(map[string]models.LastRun, len(rows))
+	for _, r := range rows {
+		lastRuns[r.FlowSlug] = models.LastRun{
+			ExecID:      r.ExecID,
+			Status:      models.ExecutionStatus(r.Status),
+			CreatedAt:   r.CreatedAt,
+			StartedAt:   r.StartedAt.Time,
+			CompletedAt: r.CompletedAt.Time,
+		}
+	}
+
+	return lastRuns, nil
+}
+
 // ListSchedules returns a paginated list of all schedules (both user and system schedules)
 func (c *Core) ListSchedules(ctx context.Context, flowSlug, userUUID, namespaceID string, limit, offset int) ([]models.Schedule, int64, int64, error) {
 	userID, err := uuid.Parse(userUUID)

@@ -1083,11 +1083,23 @@ type FlowInputsResp struct {
 	OptionsRequestID *string      `json:"options_request_id,omitempty"`
 }
 
+// FlowLastRun Most recent execution of the flow visible to the caller. Absent when there is none.
+type FlowLastRun struct {
+	CompletedAt *time.Time         `json:"completed_at,omitempty"`
+	CreatedAt   time.Time          `json:"created_at"`
+	ExecID      openapi_types.UUID `json:"exec_id"`
+	StartedAt   *time.Time         `json:"started_at,omitempty"`
+	Status      ExecutionStatus    `json:"status"`
+}
+
 // FlowListItem defines model for FlowListItem.
 type FlowListItem struct {
 	Description *string `json:"description,omitempty"`
 	ID          *string `json:"id,omitempty"`
-	Name        *string `json:"name,omitempty"`
+
+	// LastRun Most recent execution of the flow visible to the caller. Absent when there is none.
+	LastRun *FlowLastRun `json:"last_run,omitempty"`
+	Name    *string      `json:"name,omitempty"`
 
 	// NextRun Earliest upcoming run across all active schedules of the flow. Absent when the flow has no active schedule.
 	NextRun *time.Time `json:"next_run,omitempty"`

@@ -30,6 +30,7 @@
     import IconChevronDown from "@tabler/icons-svelte/icons/chevron-down";
     import NameLinkCell from "$lib/components/shared/cells/NameLinkCell.svelte";
     import MutedTextCell from "$lib/components/shared/cells/MutedTextCell.svelte";
+    import LastRunCell from "$lib/components/shared/cells/LastRunCell.svelte";
     import ExecutionStats from "$lib/components/flows/ExecutionStats.svelte";
 
     // Sanity guard only; the server enforces max_flow_import_size.
@@ -363,6 +364,17 @@
             header: "Description",
             component: MutedTextCell,
             componentProps: { truncate: 40 },
+        },
+        {
+            key: "last_run",
+            header: "Last run",
+            component: LastRunCell,
+            componentProps: {
+                href: (row: FlowTableRow) =>
+                    row._kind === "flow" && row.last_run
+                        ? `/view/${encodeURIComponent(namespace)}/results/${row.slug}/${row.last_run.exec_id}`
+                        : "",
+            },
         },
         {
             key: "next_run",

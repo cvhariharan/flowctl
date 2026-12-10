@@ -420,6 +420,15 @@ type FlowListItem struct {
 	StepCount   int        `json:"step_count"`
 	NextRun     *time.Time `json:"next_run,omitempty"`
 	NextRunName string     `json:"next_run_name,omitempty"`
+	LastRun     *LastRun   `json:"last_run,omitempty"`
+}
+
+type LastRun struct {
+	ExecID      string     `json:"exec_id"`
+	Status      string     `json:"status"`
+	CreatedAt   time.Time  `json:"created_at"`
+	StartedAt   *time.Time `json:"started_at,omitempty"`
+	CompletedAt *time.Time `json:"completed_at,omitempty"`
 }
 
 type FlowInput struct {
@@ -588,6 +597,27 @@ func attachNextRuns(items []FlowListItem, nextRuns map[string]models.NextSchedul
 			items[i].NextRun = &next.At
 			items[i].NextRunName = next.Name
 		}
+	}
+}
+
+func attachLastRuns(items []FlowListItem, lastRuns map[string]models.LastRun) {
+	for i := range items {
+		last, ok := lastRuns[items[i].Slug]
+		if !ok {
+			continue
+		}
+		run := &LastRun{
+			ExecID:    last.ExecID,
+			Status:    string(last.Status),
+			CreatedAt: last.CreatedAt,
+		}
+		if !last.StartedAt.IsZero() {
+			run.StartedAt = &last.StartedAt
+		}
+		if !last.CompletedAt.IsZero() {
+			run.CompletedAt = &last.CompletedAt
+		}
+		items[i].LastRun = run
 	}
 }
 
