@@ -27,14 +27,14 @@ export const load: PageLoad = async ({ params, parent, url }) => {
   const rerunFromExecId = url.searchParams.get('rerun_from');
 
   try {
-    const [flowInputs, flowMeta, executionData, schedules, upcomingSchedules] = await Promise.all([
+    const [flowInputs, flowMeta, executionData, schedules, upcoming] = await Promise.all([
       apiClient.flows.getInputs(params.namespace, params.flowId),
       apiClient.flows.getMeta(params.namespace, params.flowId),
       rerunFromExecId
         ? apiClient.executions.getById(params.namespace, rerunFromExecId).catch(() => null)
         : Promise.resolve(null),
       apiClient.flows.schedules.list(params.namespace, params.flowId),
-      apiClient.flows.schedules.list(params.namespace, params.flowId, { count_per_page: 5 }),
+      apiClient.flows.upcoming(params.namespace, params.flowId, { count_per_page: 5 }),
     ]);
 
     return {
@@ -48,8 +48,9 @@ export const load: PageLoad = async ({ params, parent, url }) => {
       userSchedules: schedules.schedules || [],
       userSchedulesPageCount: schedules.page_count || 1,
       userSchedulesTotalCount: schedules.total_count || 0,
-      upcomingSchedules: upcomingSchedules.schedules || [],
-      upcomingSchedulesPageCount: upcomingSchedules.page_count || 1,
+      upcomingRuns: upcoming.runs || [],
+      upcomingRunsPageCount: upcoming.page_count || 1,
+      upcomingRunsTotalCount: upcoming.total_count || 0,
     };
   } catch (err) {
     if (err instanceof ApiError) {

@@ -102,6 +102,21 @@ export interface SchedulesPaginateResponse {
   total_count: number;
 }
 
+export interface UpcomingRun {
+  type: 'cron' | 'scheduled';
+  name?: string;
+  cron?: string;
+  timezone?: string;
+  exec_id?: string;
+  scheduled_at: string;
+}
+
+export interface UpcomingRunsPaginateResponse {
+  runs: UpcomingRun[];
+  page_count: number;
+  total_count: number;
+}
+
 export interface Notify {
   channel: string;
   config: Record<string, any>;

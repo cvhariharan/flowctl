@@ -35,7 +35,6 @@
     "@tabler/icons-svelte": "^3.34.1",
     "ansi-to-html": "^0.7.2",
     "codemirror": "^6.0.2",
-    "cron-parser": "^5.4.0",
     "luxon": "^3.7.2"
   }
 }

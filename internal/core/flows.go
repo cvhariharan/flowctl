@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -15,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -1429,6 +1431,25 @@ func (c *Core) GetSchedule(ctx context.Context, flowSlug, scheduleUUID, userUUID
 	}, nil
 }
 
+// nextCronRun returns the first run of the schedule after now. It returns false if the
+// cron expression is invalid or never matches a date.
+func nextCronRun(s repo.GetActiveCronSchedulesByFlowSlugsRow, now time.Time) (time.Time, bool) {
+	schedule, err := cron.ParseStandard(s.Cron)
+	if err != nil {
+		log.Printf("skipping invalid cron expression %q for flow %s: %v", s.Cron, s.FlowSlug, err)
+		return time.Time{}, false
+	}
+
+	loc, err := time.LoadLocation(s.Timezone)
+	if err != nil {
+		log.Printf("could not load timezone %q for flow %s, using UTC: %v", s.Timezone, s.FlowSlug, err)
+		loc = time.UTC
+	}
+
+	next := schedule.Next(now.In(loc))
+	return next, !next.IsZero()
+}
+
 // GetNextScheduledRuns returns the earliest upcoming run, across both system and user
 // schedules, for each of the given flow slugs that has an active schedule.
 func (c *Core) GetNextScheduledRuns(ctx context.Context, namespaceID string, flowSlugs []string) (map[string]models.NextScheduledRun, error) {
@@ -1452,25 +1473,83 @@ func (c *Core) GetNextScheduledRuns(ctx context.Context, namespaceID string, flo
 	now := time.Now()
 	nextRuns := make(map[string]models.NextScheduledRun, len(schedules))
 	for _, s := range schedules {
-		schedule, err := cron.ParseStandard(s.Cron)
-		if err != nil {
-			log.Printf("skipping invalid cron expression %q for flow %s: %v", s.Cron, s.FlowSlug, err)
+		next, ok := nextCronRun(s, now)
+		if !ok {
 			continue
 		}
-
-		loc, err := time.LoadLocation(s.Timezone)
-		if err != nil {
-			log.Printf("could not load timezone %q for flow %s, using UTC: %v", s.Timezone, s.FlowSlug, err)
-			loc = time.UTC
-		}
-
-		next := schedule.Next(now.In(loc))
 		if existing, ok := nextRuns[s.FlowSlug]; !ok || next.Before(existing.At) {
 			nextRuns[s.FlowSlug] = models.NextScheduledRun{At: next, Name: s.Name}
 		}
 	}
 
 	return nextRuns, nil
+}
+
+// GetUpcomingRuns returns a page of the flow's upcoming runs, soonest first, along with the
+// page count and the total count. It combines the next run of each active cron schedule with
+// the pending executions scheduled for later.
+func (c *Core) GetUpcomingRuns(ctx context.Context, flowSlug, namespaceID string, limit, offset int) ([]models.UpcomingRun, int64, int64, error) {
+	namespaceUUID, err := uuid.Parse(namespaceID)
+	if err != nil {
+		return nil, 0, 0, fmt.Errorf("invalid namespace UUID: %w", err)
+	}
+
+	flow, err := c.GetFlowByID(flowSlug, namespaceID)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+
+	schedules, err := c.store.GetActiveCronSchedulesByFlowSlugs(ctx, repo.GetActiveCronSchedulesByFlowSlugsParams{
+		Uuid:    namespaceUUID,
+		Column2: []string{flowSlug},
+	})
+	if err != nil {
+		return nil, 0, 0, fmt.Errorf("could not get active schedules for flow %s: %w", flowSlug, err)
+	}
+
+	executions, err := c.GetScheduledExecutionsByFlow(ctx, flow.Meta.DBID, namespaceID)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+
+	now := time.Now()
+	runs := make([]models.UpcomingRun, 0, len(schedules)+len(executions))
+	for _, s := range schedules {
+		if next, ok := nextCronRun(s, now); ok {
+			runs = append(runs, models.UpcomingRun{
+				Type:        models.UpcomingRunCron,
+				Name:        s.Name,
+				Cron:        s.Cron,
+				Timezone:    s.Timezone,
+				ScheduledAt: next,
+			})
+		}
+	}
+	for _, e := range executions {
+		runs = append(runs, models.UpcomingRun{
+			Type:        models.UpcomingRunScheduled,
+			ExecID:      e.ExecID,
+			ScheduledAt: e.ScheduledAt,
+		})
+	}
+
+	// Break ties on fixed fields so that runs at the same time keep their page between requests.
+	slices.SortFunc(runs, func(a, b models.UpcomingRun) int {
+		return cmp.Or(
+			a.ScheduledAt.Compare(b.ScheduledAt),
+			cmp.Compare(a.Type, b.Type),
+			cmp.Compare(a.Name, b.Name),
+			cmp.Compare(a.Cron, b.Cron),
+			cmp.Compare(a.Timezone, b.Timezone),
+			cmp.Compare(a.ExecID, b.ExecID),
+		)
+	})
+
+	total := len(runs)
+	pageCount := (total + limit - 1) / limit
+	start := min(offset, total)
+	end := min(start+limit, total)
+	return runs[start:end], int64(pageCount), int64(total), nil
 }
 
 func (c *Core) GetLastRuns(ctx context.Context, namespaceID, callerID string, flowSlugs []string) (map[string]models.LastRun, error) {

@@ -121,6 +121,47 @@ func (h *Handler) HandleListSchedules(c echo.Context) error {
 	})
 }
 
+func (h *Handler) HandleListUpcomingRuns(c echo.Context) error {
+	namespace, ok := c.Get("namespace").(string)
+	if !ok {
+		return wrapError(ErrRequiredFieldMissing, "could not get namespace", nil, nil)
+	}
+
+	var req ScheduleListReq
+	if err := c.Bind(&req); err != nil {
+		return wrapError(ErrInvalidInput, "could not decode request", err, nil)
+	}
+	if err := h.validate.Struct(req); err != nil {
+		return wrapError(ErrValidationFailed, fmt.Sprintf("request validation failed: %s", formatValidationErrors(err)), err, nil)
+	}
+
+	if req.Page < 0 || req.Count < 0 {
+		return wrapError(ErrInvalidPagination, "invalid pagination parameters", nil, nil)
+	}
+
+	if req.Page > 0 {
+		req.Page -= 1
+	}
+
+	if req.Count == 0 {
+		req.Count = CountPerPage
+	}
+
+	runs, pageCount, totalCount, err := h.co.GetUpcomingRuns(c.Request().Context(), req.FlowID, namespace, req.Count, req.Count*req.Page)
+	if err != nil {
+		if errors.Is(err, core.ErrFlowNotFound) {
+			return wrapError(ErrResourceNotFound, "flow not found", err, nil)
+		}
+		return wrapError(ErrOperationFailed, "could not list upcoming runs", err, nil)
+	}
+
+	return c.JSON(http.StatusOK, UpcomingRunsPaginateResponse{
+		Runs:       coreUpcomingRunsToUpcomingRunResps(runs),
+		PageCount:  pageCount,
+		TotalCount: totalCount,
+	})
+}
+
 func (h *Handler) HandleUpdateSchedule(c echo.Context) error {
 	namespace, ok := c.Get("namespace").(string)
 	if !ok {
