@@ -124,5 +124,5 @@ func (h *Handler) HandleDeleteFlowSecret(c echo.Context) error {
 		return wrapError(ErrOperationFailed, "could not delete flow secret", err, nil)
 	}
 
-	return c.NoContent(http.StatusOK)
+	return c.NoContent(http.StatusNoContent)
 }

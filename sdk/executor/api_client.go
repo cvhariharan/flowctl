@@ -64,7 +64,7 @@ func NewAPIClient(baseURL, apiKey, userUUID string) *APIClient {
 }
 
 // do executes an HTTP request with common auth headers, reads the response,
-// and returns the body. Returns an error for non-200 status codes.
+// and returns the body. Returns an error for non-2xx status codes.
 func (c *APIClient) do(ctx context.Context, method, path string, body io.Reader, contentType string) ([]byte, error) {
 	endpoint := fmt.Sprintf("%s%s", c.baseURL, path)
 
@@ -92,7 +92,7 @@ func (c *APIClient) do(ctx context.Context, method, path string, body io.Reader,
 		return nil, fmt.Errorf("failed to read response: %w", err)
 	}
 
-	if resp.StatusCode != http.StatusOK {
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, fmt.Errorf("request failed (status %d): %s", resp.StatusCode, string(respBody))
 	}
 

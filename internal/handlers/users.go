@@ -121,7 +121,7 @@ func (h *Handler) HandleDeleteUser(c echo.Context) error {
 		return wrapError(ErrOperationFailed, err.Error(), err, nil)
 	}
 
-	return c.NoContent(http.StatusOK)
+	return c.NoContent(http.StatusNoContent)
 }
 
 func (h *Handler) HandleCreateUser(c echo.Context) error {

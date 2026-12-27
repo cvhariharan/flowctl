@@ -117,7 +117,7 @@ func (h *Handler) HandleDeleteNamespace(c echo.Context) error {
 		return wrapError(ErrOperationFailed, "could not delete namespace", err, nil)
 	}
 
-	return c.NoContent(http.StatusOK)
+	return c.NoContent(http.StatusNoContent)
 }
 
 func (h *Handler) HandleAddNamespaceMember(c echo.Context) error {
@@ -203,7 +203,7 @@ func (h *Handler) HandleRemoveNamespaceMember(c echo.Context) error {
 		return wrapError(ErrOperationFailed, "could not remove namespace member", err, nil)
 	}
 
-	return c.NoContent(http.StatusOK)
+	return c.NoContent(http.StatusNoContent)
 }
 
 func (h *Handler) HandleGetMemberGroups(c echo.Context) error {
@@ -281,5 +281,5 @@ func (h *Handler) HandleRevokeGroupAccess(c echo.Context) error {
 		return wrapError(ErrOperationFailed, "could not revoke group access", err, nil)
 	}
 
-	return c.NoContent(http.StatusOK)
+	return c.NoContent(http.StatusNoContent)
 }

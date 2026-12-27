@@ -87,7 +87,7 @@ func (h *Handler) HandleDeleteGroup(c echo.Context) error {
 		return wrapError(ErrOperationFailed, "could not delete group", err, nil)
 	}
 
-	return c.NoContent(http.StatusOK)
+	return c.NoContent(http.StatusNoContent)
 }
 
 func (h *Handler) HandleGroupPagination(c echo.Context) error {

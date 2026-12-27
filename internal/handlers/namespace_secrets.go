@@ -119,5 +119,5 @@ func (h *Handler) HandleDeleteNamespaceSecret(c echo.Context) error {
 		return wrapError(ErrOperationFailed, "could not delete namespace secret", err, nil)
 	}
 
-	return c.NoContent(http.StatusOK)
+	return c.NoContent(http.StatusNoContent)
 }

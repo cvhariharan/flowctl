@@ -73,5 +73,5 @@ func (h *Handler) HandleDeleteExecutorKV(c echo.Context) error {
 		return wrapError(ErrOperationFailed, "could not delete kv entry", err, nil)
 	}
 
-	return c.NoContent(http.StatusOK)
+	return c.NoContent(http.StatusNoContent)
 }
