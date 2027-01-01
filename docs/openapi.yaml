@@ -1233,6 +1233,28 @@ paths:
         "204": { description: Deleted }
 
   # ---------------- Schedules ----------------
+  /api/v1/{namespace}/flows/{flowID}/upcoming:
+    parameters:
+      - $ref: "#/components/parameters/NamespacePath"
+      - { name: flowID, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: ListUpcomingRuns
+      tags: [Schedules]
+      summary: List upcoming runs for a flow
+      description: >
+        Combines the next run of each active cron schedule with the pending executions scheduled
+        for later, soonest first.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/CountPerPage"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UpcomingRunsPaginateResponse" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /api/v1/{namespace}/flows/{flowID}/schedules:
     parameters:
       - $ref: "#/components/parameters/NamespacePath"
@@ -2548,6 +2570,24 @@ components:
         schedules:
           type: array
           items: { $ref: "#/components/schemas/ScheduleResp" }
+        page_count: { type: integer, format: int64 }
+        total_count: { type: integer, format: int64 }
+    UpcomingRunResp:
+      type: object
+      required: [type, scheduled_at]
+      properties:
+        type: { type: string, enum: [cron, scheduled] }
+        name: { type: string, description: Schedule name. Only set for cron runs. }
+        cron: { type: string, description: Only set for cron runs. }
+        timezone: { type: string, description: Only set for cron runs. }
+        exec_id: { type: string, format: uuid, description: Only set for scheduled runs. }
+        scheduled_at: { type: string, format: date-time }
+    UpcomingRunsPaginateResponse:
+      type: object
+      properties:
+        runs:
+          type: array
+          items: { $ref: "#/components/schemas/UpcomingRunResp" }
         page_count: { type: integer, format: int64 }
         total_count: { type: integer, format: int64 }
 

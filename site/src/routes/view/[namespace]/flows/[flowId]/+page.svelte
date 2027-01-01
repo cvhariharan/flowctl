@@ -13,7 +13,7 @@
     import ScheduledExecutionsList from "$lib/components/flows/ScheduledExecutionsList.svelte";
     import { handleInlineError } from "$lib/utils/errorHandling";
     import type { PageData } from "./$types";
-    import type { TableColumn, ScheduledExecution } from "$lib/types";
+    import type { TableColumn, UpcomingRun } from "$lib/types";
     import { DEFAULT_PAGE_SIZE } from "$lib/constants";
     import { permissionChecker } from "$lib/utils/permissions";
     import { formatDateTime, formatDuration, getStartTime } from "$lib/utils";
@@ -39,17 +39,15 @@
     let historyPageCount = $state(0);
     let canUpdateFlow = $state(false);
     let canViewFlowConfig = $state(false);
-    let scheduledExecutions = $state<ScheduledExecution[]>(
-        data.flowMeta?.scheduled_executions || [],
-    );
     let userSchedules = $state<any[]>(data.userSchedules || []);
     let scheduleCurrentPage = $state(1);
     let schedulePageCount = $state(data.userSchedulesPageCount || 1);
     let scheduleTotalCount = $state(data.userSchedulesTotalCount || 0);
     let schedulesLoading = $state(false);
-    let upcomingSchedules = $state<any[]>(data.upcomingSchedules || []);
+    let upcomingRuns = $state<UpcomingRun[]>(data.upcomingRuns || []);
     let upcomingCurrentPage = $state(1);
-    let upcomingPageCount = $state(data.upcomingSchedulesPageCount || 1);
+    let upcomingPageCount = $state(data.upcomingRunsPageCount || 1);
+    let upcomingTotalCount = $state(data.upcomingRunsTotalCount || 0);
     let upcomingLoading = $state(false);
 
     let namespace = $derived(page.params.namespace!);
@@ -88,34 +86,26 @@
         }
     };
 
-    const reloadUpcomingSchedules = async (page = upcomingCurrentPage) => {
+    const reloadUpcomingRuns = async (page = upcomingCurrentPage) => {
         upcomingLoading = true;
         try {
-            const res = await apiClient.flows.schedules.list(namespace!, flowId!, { page, count_per_page: 5 });
-            if (!res.schedules?.length && page > 1) {
-                return await reloadUpcomingSchedules(page - 1);
+            const res = await apiClient.flows.upcoming(namespace!, flowId!, { page, count_per_page: 5 });
+            if (!res.runs?.length && page > 1) {
+                return await reloadUpcomingRuns(page - 1);
             }
-            upcomingSchedules = res.schedules || [];
+            upcomingRuns = res.runs || [];
             upcomingPageCount = res.page_count || 1;
+            upcomingTotalCount = res.total_count || 0;
             upcomingCurrentPage = page;
         } catch (error) {
-            handleInlineError(error, "Failed to reload upcoming schedules");
+            handleInlineError(error, "Failed to reload upcoming runs");
         } finally {
             upcomingLoading = false;
         }
     };
 
     const handleSchedulesUpdate = async () => {
-        await Promise.all([reloadSchedules(), reloadUpcomingSchedules()]);
-    };
-
-    const refreshScheduledExecutions = async () => {
-        try {
-            const flowMeta = await apiClient.flows.getMeta(namespace!, flowId!);
-            scheduledExecutions = flowMeta.scheduled_executions || [];
-        } catch (error) {
-            console.error("Failed to refresh scheduled executions:", error);
-        }
+        await Promise.all([reloadSchedules(), reloadUpcomingRuns()]);
     };
 
     const loadFlowHistory = async () => {
@@ -314,7 +304,7 @@
                 flowId={flowId!}
                 executionInput={data.executionInput}
                 optionsRequestId={data.optionsRequestId}
-                onScheduled={refreshScheduledExecutions}
+                onScheduled={() => reloadUpcomingRuns()}
             />
         </div>
     {/if}
@@ -358,14 +348,14 @@
         <div class="container" style="--container-max: 64rem; --container-pad: 0">
             <div class="vstack gap-4">
                 <ScheduledExecutionsList
-                    schedules={upcomingCurrentPage === 1 ? scheduledExecutions : []}
-                    cronSchedules={upcomingSchedules}
+                    runs={upcomingRuns}
+                    totalCount={upcomingTotalCount}
                     namespace={namespace!}
                     flowId={flowId!}
                     currentPage={upcomingCurrentPage}
                     totalPages={upcomingPageCount}
                     loading={upcomingLoading}
-                    onPageChange={reloadUpcomingSchedules}
+                    onPageChange={reloadUpcomingRuns}
                 />
 
                 <FlowSchedulesList

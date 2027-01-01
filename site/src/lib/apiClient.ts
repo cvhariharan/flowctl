@@ -61,6 +61,7 @@ import type {
   ScheduleCreateReq,
   ScheduleUpdateReq,
   SchedulesPaginateResponse,
+  UpcomingRunsPaginateResponse,
   ApiToken,
   ApiTokenCreated,
   ApiTokenAccess,
@@ -371,6 +372,10 @@ export const apiClient = {
           method: 'DELETE',
         }),
     },
+    upcoming: (namespace: string, flowId: string, params: PaginateRequest = {}) =>
+      baseFetch<UpcomingRunsPaginateResponse>(
+        `/api/v1/${encodeURIComponent(namespace)}/flows/${flowId}/upcoming${buildQueryString(params)}`
+      ),
     schedules: {
       list: (namespace: string, flowId: string, params: PaginateRequest = {}) =>
         baseFetch<SchedulesPaginateResponse>(

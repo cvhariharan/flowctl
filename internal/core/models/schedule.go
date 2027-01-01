@@ -23,6 +23,24 @@ type NextScheduledRun struct {
 	Name string
 }
 
+type UpcomingRunType string
+
+const (
+	UpcomingRunCron      UpcomingRunType = "cron"
+	UpcomingRunScheduled UpcomingRunType = "scheduled"
+)
+
+// UpcomingRun is either the next run of a cron schedule or a pending execution scheduled for
+// later. Name, Cron and Timezone are only set for cron runs, ExecID only for scheduled ones.
+type UpcomingRun struct {
+	Type        UpcomingRunType
+	Name        string
+	Cron        string
+	Timezone    string
+	ExecID      string
+	ScheduledAt time.Time
+}
+
 type LastRun struct {
 	ExecID      string
 	Status      ExecutionStatus

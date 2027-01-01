@@ -248,16 +248,16 @@ func (e ExecutionStatus) Valid() bool {
 
 // Defines values for ExecutionSummaryTriggerType.
 const (
-	Manual    ExecutionSummaryTriggerType = "manual"
-	Scheduled ExecutionSummaryTriggerType = "scheduled"
+	ExecutionSummaryTriggerTypeManual    ExecutionSummaryTriggerType = "manual"
+	ExecutionSummaryTriggerTypeScheduled ExecutionSummaryTriggerType = "scheduled"
 )
 
 // Valid indicates whether the value is a known member of the ExecutionSummaryTriggerType enum.
 func (e ExecutionSummaryTriggerType) Valid() bool {
 	switch e {
-	case Manual:
+	case ExecutionSummaryTriggerTypeManual:
 		return true
-	case Scheduled:
+	case ExecutionSummaryTriggerTypeScheduled:
 		return true
 	default:
 		return false
@@ -579,6 +579,24 @@ func (e NotifyEvents) Valid() bool {
 	case OnSuccess:
 		return true
 	case OnWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UpcomingRunRespType.
+const (
+	UpcomingRunRespTypeCron      UpcomingRunRespType = "cron"
+	UpcomingRunRespTypeScheduled UpcomingRunRespType = "scheduled"
+)
+
+// Valid indicates whether the value is a known member of the UpcomingRunRespType enum.
+func (e UpcomingRunRespType) Valid() bool {
+	switch e {
+	case UpcomingRunRespTypeCron:
+		return true
+	case UpcomingRunRespTypeScheduled:
 		return true
 	default:
 		return false
@@ -1526,6 +1544,33 @@ type SchedulesPaginateResponse struct {
 	TotalCount *int64          `json:"total_count,omitempty"`
 }
 
+// UpcomingRunResp defines model for UpcomingRunResp.
+type UpcomingRunResp struct {
+	// Cron Only set for cron runs.
+	Cron *string `json:"cron,omitempty"`
+
+	// ExecID Only set for scheduled runs.
+	ExecID *openapi_types.UUID `json:"exec_id,omitempty"`
+
+	// Name Schedule name. Only set for cron runs.
+	Name        *string   `json:"name,omitempty"`
+	ScheduledAt time.Time `json:"scheduled_at"`
+
+	// Timezone Only set for cron runs.
+	Timezone *string             `json:"timezone,omitempty"`
+	Type     UpcomingRunRespType `json:"type"`
+}
+
+// UpcomingRunRespType defines model for UpcomingRunResp.Type.
+type UpcomingRunRespType string
+
+// UpcomingRunsPaginateResponse defines model for UpcomingRunsPaginateResponse.
+type UpcomingRunsPaginateResponse struct {
+	PageCount  *int64             `json:"page_count,omitempty"`
+	Runs       *[]UpcomingRunResp `json:"runs,omitempty"`
+	TotalCount *int64             `json:"total_count,omitempty"`
+}
+
 // User defines model for User.
 type User struct {
 	ID        *openapi_types.UUID `json:"id,omitempty"`
@@ -1755,6 +1800,13 @@ type ListNodesForFlowParams struct {
 
 // ListSchedulesParams defines parameters for ListSchedules.
 type ListSchedulesParams struct {
+	// Page 1-based page number; `0` means the first page.
+	Page         *Page         `form:"page,omitempty" json:"page,omitempty"`
+	CountPerPage *CountPerPage `form:"count_per_page,omitempty" json:"count_per_page,omitempty"`
+}
+
+// ListUpcomingRunsParams defines parameters for ListUpcomingRuns.
+type ListUpcomingRunsParams struct {
 	// Page 1-based page number; `0` means the first page.
 	Page         *Page         `form:"page,omitempty" json:"page,omitempty"`
 	CountPerPage *CountPerPage `form:"count_per_page,omitempty" json:"count_per_page,omitempty"`
@@ -2232,6 +2284,9 @@ type ClientInterface interface {
 	UpdateFlowSecretWithBody(ctx context.Context, namespace NamespacePath, flowID string, secretID openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	UpdateFlowSecret(ctx context.Context, namespace NamespacePath, flowID string, secretID openapi_types.UUID, body UpdateFlowSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListUpcomingRuns request
+	ListUpcomingRuns(ctx context.Context, namespace NamespacePath, flowID string, params *ListUpcomingRunsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListFlowVersions request
 	ListFlowVersions(ctx context.Context, namespace NamespacePath, flowID string, params *ListFlowVersionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3397,6 +3452,18 @@ func (c *Client) UpdateFlowSecretWithBody(ctx context.Context, namespace Namespa
 
 func (c *Client) UpdateFlowSecret(ctx context.Context, namespace NamespacePath, flowID string, secretID openapi_types.UUID, body UpdateFlowSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateFlowSecretRequest(c.Server, namespace, flowID, secretID, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListUpcomingRuns(ctx context.Context, namespace NamespacePath, flowID string, params *ListUpcomingRunsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListUpcomingRunsRequest(c.Server, namespace, flowID, params)
 	if err != nil {
 		return nil, err
 	}
@@ -7219,6 +7286,86 @@ func NewUpdateFlowSecretRequestWithBody(server string, namespace NamespacePath, 
 	return req, nil
 }
 
+// NewListUpcomingRunsRequest generates requests for ListUpcomingRuns
+func NewListUpcomingRunsRequest(server string, namespace NamespacePath, flowID string, params *ListUpcomingRunsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "namespace", namespace, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "flowID", flowID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/%s/flows/%s/upcoming", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Page != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "page", *params.Page, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.CountPerPage != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "count_per_page", *params.CountPerPage, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListFlowVersionsRequest generates requests for ListFlowVersions
 func NewListFlowVersionsRequest(server string, namespace NamespacePath, flowID string, params *ListFlowVersionsParams) (*http.Request, error) {
 	var err error
@@ -9056,6 +9203,9 @@ type ClientWithResponsesInterface interface {
 	UpdateFlowSecretWithBodyWithResponse(ctx context.Context, namespace NamespacePath, flowID string, secretID openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateFlowSecretResponse, error)
 
 	UpdateFlowSecretWithResponse(ctx context.Context, namespace NamespacePath, flowID string, secretID openapi_types.UUID, body UpdateFlowSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateFlowSecretResponse, error)
+
+	// ListUpcomingRunsWithResponse request
+	ListUpcomingRunsWithResponse(ctx context.Context, namespace NamespacePath, flowID string, params *ListUpcomingRunsParams, reqEditors ...RequestEditorFn) (*ListUpcomingRunsResponse, error)
 
 	// ListFlowVersionsWithResponse request
 	ListFlowVersionsWithResponse(ctx context.Context, namespace NamespacePath, flowID string, params *ListFlowVersionsParams, reqEditors ...RequestEditorFn) (*ListFlowVersionsResponse, error)
@@ -11206,6 +11356,37 @@ func (r UpdateFlowSecretResponse) ContentType() string {
 	return ""
 }
 
+type ListUpcomingRunsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *UpcomingRunsPaginateResponse
+	JSON404      *NotFound
+}
+
+// Status returns HTTPResponse.Status
+func (r ListUpcomingRunsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListUpcomingRunsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListUpcomingRunsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListFlowVersionsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -12972,6 +13153,15 @@ func (c *ClientWithResponses) UpdateFlowSecretWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseUpdateFlowSecretResponse(rsp)
+}
+
+// ListUpcomingRunsWithResponse request returning *ListUpcomingRunsResponse
+func (c *ClientWithResponses) ListUpcomingRunsWithResponse(ctx context.Context, namespace NamespacePath, flowID string, params *ListUpcomingRunsParams, reqEditors ...RequestEditorFn) (*ListUpcomingRunsResponse, error) {
+	rsp, err := c.ListUpcomingRuns(ctx, namespace, flowID, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListUpcomingRunsResponse(rsp)
 }
 
 // ListFlowVersionsWithResponse request returning *ListFlowVersionsResponse
@@ -15202,6 +15392,39 @@ func ParseUpdateFlowSecretResponse(rsp *http.Response) (*UpdateFlowSecretRespons
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListUpcomingRunsResponse parses an HTTP response from a ListUpcomingRunsWithResponse call
+func ParseListUpcomingRunsResponse(rsp *http.Response) (*ListUpcomingRunsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListUpcomingRunsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest UpcomingRunsPaginateResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
 
 	}
 

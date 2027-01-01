@@ -1151,6 +1151,36 @@ func coreSchedulesToScheduleResps(schedules []models.Schedule) []ScheduleResp {
 	return resp
 }
 
+type UpcomingRunResp struct {
+	Type        string `json:"type"`
+	Name        string `json:"name,omitempty"`
+	Cron        string `json:"cron,omitempty"`
+	Timezone    string `json:"timezone,omitempty"`
+	ExecID      string `json:"exec_id,omitempty"`
+	ScheduledAt string `json:"scheduled_at"`
+}
+
+type UpcomingRunsPaginateResponse struct {
+	Runs       []UpcomingRunResp `json:"runs"`
+	PageCount  int64             `json:"page_count"`
+	TotalCount int64             `json:"total_count"`
+}
+
+func coreUpcomingRunsToUpcomingRunResps(runs []models.UpcomingRun) []UpcomingRunResp {
+	resp := make([]UpcomingRunResp, len(runs))
+	for i, r := range runs {
+		resp[i] = UpcomingRunResp{
+			Type:        string(r.Type),
+			Name:        r.Name,
+			Cron:        r.Cron,
+			Timezone:    r.Timezone,
+			ExecID:      r.ExecID,
+			ScheduledAt: r.ScheduledAt.Format(TimeFormat),
+		}
+	}
+	return resp
+}
+
 // Flow group types
 type FlowGroupResp struct {
 	ID          string `json:"id"`
