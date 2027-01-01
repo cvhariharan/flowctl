@@ -1,6 +1,8 @@
 package handlers
 
 import (
+	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -63,6 +65,9 @@ func (h *Handler) HandleGetApproval(c echo.Context) error {
 
 	approval, err := h.co.GetApprovalWithInputs(c.Request().Context(), req.ApprovalID, namespace)
 	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return wrapError(ErrResourceNotFound, "approval not found", err, nil)
+		}
 		return wrapError(ErrOperationFailed, "could not get approval details", err, nil)
 	}
 

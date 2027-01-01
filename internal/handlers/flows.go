@@ -760,7 +760,7 @@ func (h *Handler) HandleDeleteFlow(c echo.Context) error {
 		return wrapError(ErrOperationFailed, err.Error(), err, nil)
 	}
 
-	return c.NoContent(http.StatusOK)
+	return c.NoContent(http.StatusNoContent)
 }
 
 func (h *Handler) HandleGetFlowConfig(c echo.Context) error {

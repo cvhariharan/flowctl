@@ -183,5 +183,5 @@ func (h *Handler) HandleDeleteSchedule(c echo.Context) error {
 		return wrapError(ErrOperationFailed, "could not delete schedule", err, nil)
 	}
 
-	return c.NoContent(http.StatusOK)
+	return c.NoContent(http.StatusNoContent)
 }

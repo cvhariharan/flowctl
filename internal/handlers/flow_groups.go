@@ -189,5 +189,5 @@ func (h *Handler) HandleDeleteFlowGroup(c echo.Context) error {
 		return wrapError(ErrOperationFailed, "could not delete flow group", err, nil)
 	}
 
-	return c.NoContent(http.StatusOK)
+	return c.NoContent(http.StatusNoContent)
 }

@@ -318,7 +318,7 @@ paths:
       tags: [Users]
       summary: Delete a user (superuser only)
       responses:
-        "200": { description: Deleted }
+        "204": { description: Deleted }
 
   # ---------------- Groups ----------------
   /api/v1/groups:
@@ -385,7 +385,7 @@ paths:
       tags: [Groups]
       summary: Delete a group (superuser only)
       responses:
-        "200": { description: Deleted }
+        "204": { description: Deleted }
 
   # ---------------- Namespaces ----------------
   /api/v1/namespaces:
@@ -452,7 +452,7 @@ paths:
       tags: [Namespaces]
       summary: Delete a namespace (superuser only)
       responses:
-        "200": { description: Deleted }
+        "204": { description: Deleted }
 
   # ---------------- Namespace Members ----------------
   /api/v1/{namespace}/members:
@@ -504,7 +504,7 @@ paths:
       tags: [Namespace Members]
       summary: Remove a member from the namespace
       responses:
-        "200": { description: Removed }
+        "204": { description: Removed }
 
   /api/v1/{namespace}/members/{membershipID}/groups:
     parameters:
@@ -546,7 +546,7 @@ paths:
       tags: [Namespace Members]
       summary: Revoke access to a flow-group prefix
       responses:
-        "200": { description: Revoked }
+        "204": { description: Revoked }
 
   # ---------------- Flows ----------------
   /api/v1/{namespace}/flows:
@@ -612,7 +612,7 @@ paths:
       tags: [Flows]
       summary: Delete a flow
       responses:
-        "200": { description: Deleted }
+        "204": { description: Deleted }
 
   /api/v1/{namespace}/flows/{flowID}/meta:
     parameters:
@@ -1092,7 +1092,7 @@ paths:
       tags: [Flow Groups]
       summary: Delete a flow group
       responses:
-        "200": { description: Deleted }
+        "204": { description: Deleted }
 
   # ---------------- Flow secrets ----------------
   /api/v1/{namespace}/flows/{flowID}/secrets:
@@ -1162,7 +1162,7 @@ paths:
       tags: [Flow Secrets]
       summary: Delete a flow secret
       responses:
-        "200": { description: Deleted }
+        "204": { description: Deleted }
 
   # ---------------- Namespace secrets ----------------
   /api/v1/{namespace}/secrets:
@@ -1230,7 +1230,7 @@ paths:
       tags: [Namespace Secrets]
       summary: Delete a namespace secret
       responses:
-        "200": { description: Deleted }
+        "204": { description: Deleted }
 
   # ---------------- Schedules ----------------
   /api/v1/{namespace}/flows/{flowID}/schedules:
@@ -1314,7 +1314,7 @@ paths:
         The schedule must belong to the flow named in the path. Only the schedule's creator, a
         namespace admin, or a superuser may delete it; other callers get 404.
       responses:
-        "200": { description: Deleted }
+        "204": { description: Deleted }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
@@ -1443,7 +1443,7 @@ paths:
       tags: [Nodes]
       summary: Delete a node
       responses:
-        "200": { description: Deleted }
+        "204": { description: Deleted }
 
   # ---------------- Credentials ----------------
   /api/v1/{namespace}/credentials:
@@ -1513,7 +1513,7 @@ paths:
       tags: [Credentials]
       summary: Delete a credential
       responses:
-        "200": { description: Deleted }
+        "204": { description: Deleted }
 
   # ---------------- Approvals ----------------
   /api/v1/{namespace}/approvals:
@@ -1554,6 +1554,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ApprovalDetailsResp" }
+        "404": { $ref: "#/components/responses/NotFound" }
     post:
       operationId: DecideApproval
       tags: [Approvals]
@@ -1659,7 +1660,7 @@ paths:
       security:
         - executorBearerAuth: []
       responses:
-        "200": { description: Deleted }
+        "204": { description: Deleted }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
 
